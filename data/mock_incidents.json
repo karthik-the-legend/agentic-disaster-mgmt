@@ -1,0 +1,67 @@
+[
+    {
+        "id": "INC001",
+        "title": "Severe flooding in Adyar River basin, Chennai",
+        "source": "mock",
+        "location": "Chennai, Tamil Nadu, India",
+        "lat": 13.0067,
+        "lon": 80.2206,
+        "disaster_type": "flood",
+        "severity": "critical",
+        "timestamp": "2024-11-15T08:30:00Z",
+        "raw_text": "Heavy rainfall of 300mm in 24 hours has caused the Adyar River to overflow its banks, flooding low-lying areas in Kotturpuram, Saidapet and surrounding localities. Thousands of residents stranded. NDRF teams deployed.",
+        "processed": false
+    },
+    {
+        "id": "INC002",
+        "title": "Magnitude 6.4 earthquake strikes near Bhuj, Gujarat",
+        "source": "mock",
+        "location": "Bhuj, Gujarat, India",
+        "lat": 23.2420,
+        "lon": 69.6669,
+        "disaster_type": "earthquake",
+        "severity": "high",
+        "timestamp": "2024-10-22T03:15:00Z",
+        "raw_text": "A magnitude 6.4 earthquake struck 15km northeast of Bhuj at 3:15 AM local time. Depth 12km. Tremors felt across Kutch district. Multiple building collapses reported. Power outages in 3 talukas.",
+        "processed": false
+    },
+    {
+        "id": "INC003",
+        "title": "Forest fire spreads across 200 hectares in Uttarakhand",
+        "source": "mock",
+        "location": "Nainital, Uttarakhand, India",
+        "lat": 29.3803,
+        "lon": 79.4636,
+        "disaster_type": "fire",
+        "severity": "high",
+        "timestamp": "2024-05-08T14:00:00Z",
+        "raw_text": "A rapidly spreading forest fire has engulfed approximately 200 hectares of the Nainital forest reserve. Dry weather, low humidity (18%) and westerly winds at 35km/h are fueling the fire. Two villages in the fire path placed under evacuation advisory.",
+        "processed": false
+    },
+    {
+        "id": "INC004",
+        "title": "Flash flooding reported in Assam Brahmaputra valley",
+        "source": "mock",
+        "location": "Guwahati, Assam, India",
+        "lat": 26.1445,
+        "lon": 91.7362,
+        "disaster_type": "flood",
+        "severity": "medium",
+        "timestamp": "2024-07-12T11:00:00Z",
+        "raw_text": "Continuous monsoon rainfall has triggered flash flooding in low-lying areas of Guwahati. Brahmaputra water level at 59.5m, warning level is 60m. 3 districts partially affected. Roads waterlogged.",
+        "processed": false
+    },
+    {
+        "id": "INC005",
+        "title": "Magnitude 4.2 tremor felt in Delhi NCR",
+        "source": "mock",
+        "location": "New Delhi, India",
+        "lat": 28.6139,
+        "lon": 77.2090,
+        "disaster_type": "earthquake",
+        "severity": "low",
+        "timestamp": "2024-09-01T07:45:00Z",
+        "raw_text": "A mild earthquake of magnitude 4.2 struck near Rohtak, Haryana at 7:45 AM. Tremors felt across Delhi NCR. Depth 10km. No damage or casualties reported. IMD monitoring for aftershocks.",
+        "processed": false
+    }
+]
