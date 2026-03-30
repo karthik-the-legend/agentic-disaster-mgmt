@@ -63,5 +63,70 @@
         "timestamp": "2024-09-01T07:45:00Z",
         "raw_text": "A mild earthquake of magnitude 4.2 struck near Rohtak, Haryana at 7:45 AM. Tremors felt across Delhi NCR. Depth 10km. No damage or casualties reported. IMD monitoring for aftershocks.",
         "processed": false
+    },
+    {
+        "id": "INC006",
+        "title": "Cyclone Biparjoy approaching Gujarat coastline",
+        "source": "mock",
+        "location": "Kutch, Gujarat, India",
+        "lat": 23.7337,
+        "lon": 68.8506,
+        "disaster_type": "cyclone",
+        "severity": "critical",
+        "timestamp": "2023-06-13T00:00:00Z",
+        "raw_text": "Very Severe Cyclonic Storm Biparjoy is likely to make landfall near Jakhau Port, Kutch by June 15. Wind speed 125-135 km/h gusting to 150 km/h. Storm surge of 2-3m expected. IMD red alert issued for Kutch, Devbhumi Dwarka, Morbi districts.",
+        "processed": false
+    },
+    {
+        "id": "INC007",
+        "title": "Landslide blocks NH-44 near Kohima, Nagaland",
+        "source": "mock",
+        "location": "Kohima, Nagaland, India",
+        "lat": 25.6701,
+        "lon": 94.1086,
+        "disaster_type": "landslide",
+        "severity": "medium",
+        "timestamp": "2024-08-05T16:20:00Z",
+        "raw_text": "A major landslide triggered by heavy monsoon rainfall has blocked National Highway 44 near Kohima. Approximately 50 vehicles stranded. No casualties reported. NHIDCL teams dispatched for debris clearance. Estimated reopening 36-48 hours.",
+        "processed": false
+    },
+    {
+        "id": "INC008",
+        "title": "Wildfire scorches 500 acres in Bandipur Tiger Reserve",
+        "source": "mock",
+        "location": "Bandipur, Karnataka, India",
+        "lat": 11.6628,
+        "lon": 76.6350,
+        "disaster_type": "fire",
+        "severity": "critical",
+        "timestamp": "2024-02-23T11:00:00Z",
+        "raw_text": "A massive wildfire has engulfed over 500 acres of the Bandipur Tiger Reserve. The fire spread rapidly due to strong dry winds at 50 km/h and extremely low humidity of 12%. Wildlife at risk. Forest department and NDRF working to contain. Air tanker support requested from IAF.",
+        "processed": false
+    },
+    {
+        "id": "INC009",
+        "title": "Heavy rain forecast for Mumbai — no disaster yet",
+        "source": "mock",
+        "location": "Mumbai, Maharashtra, India",
+        "lat": 19.0760,
+        "lon": 72.8777,
+        "disaster_type": "unknown",
+        "severity": "low",
+        "timestamp": "2024-06-01T08:00:00Z",
+        "raw_text": "IMD has issued a yellow alert for Mumbai and surrounding districts. 150-200mm rainfall expected over the next 48 hours. Residents advised to avoid low-lying areas. No flooding reported yet. Schools to remain open. Municipal corporation on standby.",
+        "processed": false
+    },
+    {
+        "id": "INC010",
+        "title": "Tsunami advisory issued after Andaman earthquake",
+        "source": "mock",
+        "location": "Port Blair, Andaman Islands, India",
+        "lat": 11.6234,
+        "lon": 92.7265,
+        "disaster_type": "tsunami",
+        "severity": "high",
+        "timestamp": "2024-04-10T22:15:00Z",
+        "raw_text": "A magnitude 7.1 earthquake struck 180km south of Port Blair at 22:15 IST. Indian National Centre for Ocean Information Services (INCOIS) has issued a Tsunami Watch for Andaman and Nicobar Islands. Coastal communities advised immediate evacuation to high ground. Waves of 0.5-1.0m possible.",
+        "processed": false
     }
 ]
