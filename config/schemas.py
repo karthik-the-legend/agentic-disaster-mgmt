@@ -25,8 +25,7 @@ class IncidentReport(BaseModel):
     raw_text: str = ""
     processed: bool = False
 
-    class Config:
-        use_enum_values = True
+    model_config = {"use_enum_values": True}
 
     def has_coordinates(self) -> bool:
         return self.lat is not None and self.lon is not None
