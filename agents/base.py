@@ -6,12 +6,12 @@ import logging
 import time
 from typing import Any
 
-from openai import OpenAI, AsyncOpenAI
-from openai import RateLimitError, APIError, APIConnectionError
+from groq import Groq, AsyncGroq
+from groq import RateLimitError, APIError, APIConnectionError
 
 from config.constants import (
-    OPENAI_API_KEY, MODEL_FAST, MAX_RETRIES,
-    RETRY_BASE_DELAY, MAX_TOKENS, TEMPERATURE
+    GROQ_API_KEY, GROQ_MODEL_FAST as MODEL_FAST,
+    MAX_RETRIES, RETRY_BASE_DELAY, MAX_TOKENS, TEMPERATURE
 )
 
 
@@ -33,7 +33,7 @@ class BaseAgent(ABC):
     Abstract base class for all disaster management agents.
 
     Provides:
-      - OpenAI client (sync + async)
+      - Groq client (sync + async) — free tier, very fast
       - Retry logic with exponential backoff
       - JSON-formatted structured logging
       - Execution time tracking
@@ -52,8 +52,8 @@ class BaseAgent(ABC):
         self.model        = model
         self.temperature  = temperature
         self.max_tokens   = max_tokens
-        self.client       = OpenAI(api_key=OPENAI_API_KEY)
-        self.async_client = AsyncOpenAI(api_key=OPENAI_API_KEY)
+        self.client       = Groq(api_key=GROQ_API_KEY)
+        self.async_client = AsyncGroq(api_key=GROQ_API_KEY)
         self.logger       = _setup_logger(name)
         self._call_count  = 0
 
@@ -99,10 +99,10 @@ class BaseAgent(ABC):
         messages.append({"role": "user", "content": prompt})
 
         kwargs = {
-            "model": self.model,
-            "messages": messages,
+            "model":       self.model,
+            "messages":    messages,
             "temperature": self.temperature,
-            "max_tokens": self.max_tokens,
+            "max_tokens":  self.max_tokens,
         }
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
@@ -115,8 +115,8 @@ class BaseAgent(ABC):
                 self._call_count += 1
 
                 self.log("llm_call", {
-                    "model": self.model,
-                    "duration_s": round(duration, 3),
+                    "model":       self.model,
+                    "duration_s":  round(duration, 3),
                     "tokens_used": response.usage.total_tokens,
                     "call_number": self._call_count,
                 })
@@ -149,10 +149,10 @@ class BaseAgent(ABC):
         messages.append({"role": "user", "content": prompt})
 
         kwargs = {
-            "model": self.model,
-            "messages": messages,
+            "model":       self.model,
+            "messages":    messages,
             "temperature": self.temperature,
-            "max_tokens": self.max_tokens,
+            "max_tokens":  self.max_tokens,
         }
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}

@@ -59,13 +59,12 @@ class TestBaseAgent:
         result = agent._parse_json_response("this is not json at all")
         assert result == {}
 
-    @patch("agents.base.OpenAI")
-    def test_llm_call_mock(self, MockOpenAI):
-        """_call_llm should return mocked LLM content."""
-        mock_response = MagicMock()
-        mock_response.choices[0].message.content = "mocked response"
-        mock_response.usage.total_tokens = 50
-        MockOpenAI.return_value.chat.completions.create.return_value = mock_response
+   @patch("agents.base.Groq")
+def test_llm_call_mock(self, MockGroq):
+    mock_response = MagicMock()
+    mock_response.choices[0].message.content = "mocked response"
+    mock_response.usage.total_tokens = 50
+    MockGroq.return_value.chat.completions.create.return_value = mock_response
 
         agent = EchoAgent()
         result = agent._call_llm("test prompt")

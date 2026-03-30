@@ -49,6 +49,10 @@ NEWS_API_BASE_URL  = os.getenv("NEWS_API_BASE_URL", "https://newsapi.org/v2")
 WEATHER_BASE_URL   = os.getenv("WEATHER_API_BASE_URL", "https://api.openweathermap.org/data/2.5")
 USGS_API_URL       = os.getenv("USGS_API_URL", "https://earthquake.usgs.gov/fdsnws/event/1/query")
 CHROMA_DB_PATH     = os.getenv("CHROMA_DB_PATH", "./data/chroma_db")
+# ── GROQ CONFIGURATION ───────────────────────────────────
+GROQ_API_KEY     = os.getenv("GROQ_API_KEY")
+GROQ_MODEL_FAST  = os.getenv("GROQ_MODEL_FAST", "llama-3.1-8b-instant")
+GROQ_MODEL_SMART = os.getenv("GROQ_MODEL_SMART", "llama-3.3-70b-versatile")
 
 MODEL_FAST   = os.getenv("OPENAI_MODEL_FAST", "gpt-4o-mini")
 MODEL_SMART  = os.getenv("OPENAI_MODEL_SMART", "gpt-4o")
