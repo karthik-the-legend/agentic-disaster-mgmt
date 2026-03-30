@@ -76,3 +76,37 @@ class AlertPackage(BaseModel):
         "AI-generated suggestions. "
         "Human verification required before deployment."
     )
+
+
+# ── NEW MODELS ADDED DAY 6 ────────────────────────────────
+
+class RawNewsItem(BaseModel):
+    """Raw article directly from NewsAPI. Normalizer converts this -> IncidentReport."""
+    url: str
+    url_hash: str = ""
+    title: str
+    description: Optional[str] = None
+    content: Optional[str] = None
+    source_name: str = "unknown"
+    published_at: datetime
+    relevance_score: float = 0.0
+
+    @property
+    def full_text(self) -> str:
+        parts = [self.title]
+        if self.description:
+            parts.append(self.description)
+        return " ".join(parts).lower()
+
+
+class RawUSGSEvent(BaseModel):
+    """Raw earthquake event from USGS GeoJSON API."""
+    usgs_id: str
+    magnitude: float
+    place: str
+    lat: float
+    lon: float
+    depth_km: float
+    time_utc: datetime
+    tsunami_risk: bool = False
+    detail_url: str = ""
