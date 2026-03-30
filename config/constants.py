@@ -27,9 +27,9 @@ SEVERITY_ORDER = {
 }
 
 USGS_SEVERITY_MAP = {
-    (0.0, 4.9):  Severity.LOW,
-    (5.0, 5.9):  Severity.MEDIUM,
-    (6.0, 6.9):  Severity.HIGH,
+    (0.0, 5.0):  Severity.LOW,
+    (5.0, 6.0):  Severity.MEDIUM,
+    (6.0, 7.0):  Severity.HIGH,
     (7.0, 99.0): Severity.CRITICAL,
 }
 
