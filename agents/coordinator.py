@@ -3,6 +3,7 @@ import logging
 import time
 from datetime import datetime, timezone
 from typing import AsyncIterator
+from tools.weather_fetcher import WeatherFetcher
 
 from config.schemas import IncidentReport, AlertPackage
 from agents.base import BaseAgent
@@ -66,6 +67,16 @@ class CoordinatorAgent(BaseAgent):
         except Exception as e:
             self.log("geocode_failed", {"error": str(e)}, level="WARNING")
 
+        # Step 1b: Fetch weather context
+        weather_context = "Not available"
+        try:
+            wf = WeatherFetcher()
+            weather = wf.fetch_for_incident(incident)
+            if weather:
+                weather_context = weather.to_prompt_string()
+        except Exception as e:
+    self.log("weather_fetch_failed", {"error": str(e)}, level="WARNING")
+
         # Step 2: Load disaster plugin
         try:
             plugin = get_plugin(str(incident.disaster_type))
@@ -100,7 +111,7 @@ class CoordinatorAgent(BaseAgent):
 
         # Step 4: Allocate resources
         try:
-            alloc_result = self.allocator.allocate(incident, summary, classification)
+            alloc_result = self.allocator.allocate(incident, summary, classification, weather_context=weather_context)
             pkg.resources = alloc_result.get("resources", [])
             pkg.affected_radius_km = alloc_result.get("affected_radius_km", 10.0)
         except Exception as e:

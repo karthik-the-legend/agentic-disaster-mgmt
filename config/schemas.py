@@ -109,3 +109,50 @@ class RawUSGSEvent(BaseModel):
     time_utc: datetime
     tsunami_risk: bool = False
     detail_url: str = ""
+
+class WeatherContext(BaseModel):
+    """Real-time weather at incident location for agent prompt injection."""
+ 
+    temperature_c:      float = 25.0
+    wind_speed_kmh:     float = 0.0
+    wind_direction_deg: float = 0.0
+    rainfall_1h_mm:     float = 0.0
+    rainfall_3h_mm:     float = 0.0
+    humidity_pct:       float = 60.0
+    visibility_km:      float = 10.0
+    condition:          str   = "Unknown"
+    location_name:      str   = "Unknown"
+    fetched_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+ 
+    def to_prompt_string(self) -> str:
+        warnings = []
+        if self.wind_speed_kmh > 45:
+            warnings.append(f"HIGH WINDS ({self.wind_speed_kmh:.0f}km/h) — helicopter ops not safe")
+        if self.rainfall_1h_mm > 20:
+            warnings.append(f"HEAVY RAIN ({self.rainfall_1h_mm:.1f}mm/hr) — road access may be blocked")
+        if self.humidity_pct < 20:
+            warnings.append(f"VERY LOW HUMIDITY ({self.humidity_pct:.0f}%) — extreme fire spread risk")
+        if self.visibility_km < 1:
+            warnings.append(f"POOR VISIBILITY ({self.visibility_km:.1f}km) — aerial ops impossible")
+ 
+        wind_dir_name = self._deg_to_compass(self.wind_direction_deg)
+        base = (
+            f"Weather at {self.location_name}: {self.condition} | "
+            f"Temp {self.temperature_c:.0f}C | "
+            f"Wind {self.wind_speed_kmh:.0f}km/h from {wind_dir_name} | "
+            f"Rain(1h) {self.rainfall_1h_mm:.1f}mm | "
+            f"Humidity {self.humidity_pct:.0f}% | "
+            f"Visibility {self.visibility_km:.1f}km"
+        )
+        if warnings:
+            base += "\nWEATHER WARNINGS:\n" + "\n".join(f"  - {w}" for w in warnings)
+        return base
+ 
+    def _deg_to_compass(self, deg: float) -> str:
+        dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+        return dirs[round(deg / 45) % 8]
+ 
+    def is_stale(self, max_age_minutes: int = 30) -> bool:
+        age = (datetime.now(timezone.utc) - self.fetched_at).total_seconds() / 60
+        return age > max_age_minutes
+ 
