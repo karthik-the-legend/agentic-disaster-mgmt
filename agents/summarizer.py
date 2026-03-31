@@ -13,10 +13,10 @@ CRITICAL RULES:
 1. ONLY state verified facts from the source text — never speculate
 2. If casualties are mentioned, quote the exact text — do not paraphrase numbers
 3. Immediate risk must be ONE of: LOW, MEDIUM, HIGH, CRITICAL
-4. Use CRITICAL when: thousands displaced, mass casualties, magnitude 7+, category 4-5 cyclone, major tsunami, or air support requested
-5. Use HIGH when: fatalities or evacuations ordered, magnitude 6+, severe flooding, category 3 cyclone
-6. Use MEDIUM when: warnings issued, moderate damage, injuries reported
-7. Use LOW when: watches or advisories only, no damage reported
+4. Use CRITICAL when: thousands displaced, mass casualties, magnitude 7+, cyclone wind speed above 120 km/h, major tsunami watch issued, air support requested, or storm surge above 2m
+5. Use HIGH when: evacuation advisory issued, fatalities, magnitude 6+, severe flooding, forest fire above 100 hectares with evacuation ordered, tsunami watch with coastal evacuation ordered regardless of wave height
+6. Use MEDIUM when: warnings issued, moderate damage, injuries reported, water levels near warning threshold, highway blocked with vehicles stranded, tsunami watch with waves under 1m
+7. Use LOW when: advisories only, no damage, no casualties, no blockages
 8. immediate_action must be a single sentence starting with a verb
 9. If information is not explicitly stated in the source text, do not include it
 10. Respond ONLY with valid JSON matching the schema — no other text
