@@ -6,3 +6,5 @@ data/news_cache.json
 data/chroma_db/
 
 .env
+
+data/hospitals.geojson

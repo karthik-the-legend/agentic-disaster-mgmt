@@ -1,0 +1,185 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          91.736,
+          26.144
+        ]
+      },
+      "properties": {
+        "name": "1st BN NDRF Guwahati",
+        "lat": 26.144,
+        "lon": 91.736,
+        "region": "Northeast",
+        "teams": 12,
+        "resource_type": "ndrf_base"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          88.364,
+          22.572
+        ]
+      },
+      "properties": {
+        "name": "2nd BN NDRF Kolkata",
+        "lat": 22.572,
+        "lon": 88.364,
+        "region": "East",
+        "teams": 12,
+        "resource_type": "ndrf_base"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          85.822,
+          20.296
+        ]
+      },
+      "properties": {
+        "name": "3rd BN NDRF Mundali (Odisha)",
+        "lat": 20.296,
+        "lon": 85.822,
+        "region": "East Coast",
+        "teams": 12,
+        "resource_type": "ndrf_base"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          79.769,
+          13.083
+        ]
+      },
+      "properties": {
+        "name": "4th BN NDRF Arrakonam (Tamil Nadu)",
+        "lat": 13.083,
+        "lon": 79.769,
+        "region": "South",
+        "teams": 12,
+        "resource_type": "ndrf_base"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.856,
+          18.52
+        ]
+      },
+      "properties": {
+        "name": "5th BN NDRF Pune",
+        "lat": 18.52,
+        "lon": 73.856,
+        "region": "West",
+        "teams": 12,
+        "resource_type": "ndrf_base"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.181,
+          22.307
+        ]
+      },
+      "properties": {
+        "name": "6th BN NDRF Vadodara (Gujarat)",
+        "lat": 22.307,
+        "lon": 73.181,
+        "region": "West",
+        "teams": 12,
+        "resource_type": "ndrf_base"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          74.944,
+          30.21
+        ]
+      },
+      "properties": {
+        "name": "7th BN NDRF Bhatinda (Punjab)",
+        "lat": 30.21,
+        "lon": 74.944,
+        "region": "North",
+        "teams": 12,
+        "resource_type": "ndrf_base"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.435,
+          28.665
+        ]
+      },
+      "properties": {
+        "name": "8th BN NDRF Ghaziabad (UP)",
+        "lat": 28.665,
+        "lon": 77.435,
+        "region": "North",
+        "teams": 12,
+        "resource_type": "ndrf_base"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          85.137,
+          25.594
+        ]
+      },
+      "properties": {
+        "name": "9th BN NDRF Patna",
+        "lat": 25.594,
+        "lon": 85.137,
+        "region": "North",
+        "teams": 12,
+        "resource_type": "ndrf_base"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          80.632,
+          16.508
+        ]
+      },
+      "properties": {
+        "name": "10th BN NDRF Vijayawada (AP)",
+        "lat": 16.508,
+        "lon": 80.632,
+        "region": "South",
+        "teams": 12,
+        "resource_type": "ndrf_base"
+      }
+    }
+  ]
+}
