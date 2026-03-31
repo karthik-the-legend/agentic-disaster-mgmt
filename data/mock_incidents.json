@@ -110,7 +110,7 @@
         "location": "Mumbai, Maharashtra, India",
         "lat": 19.0760,
         "lon": 72.8777,
-        "disaster_type": "unknown",
+        "disaster_type": "flood",
         "severity": "low",
         "timestamp": "2024-06-01T08:00:00Z",
         "raw_text": "IMD has issued a yellow alert for Mumbai and surrounding districts. 150-200mm rainfall expected over the next 48 hours. Residents advised to avoid low-lying areas. No flooding reported yet. Schools to remain open. Municipal corporation on standby.",
