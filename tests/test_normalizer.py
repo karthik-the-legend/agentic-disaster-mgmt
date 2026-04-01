@@ -1,17 +1,14 @@
-import pytest
 from datetime import datetime, timezone
 
 from config.constants import DisasterType, Severity
 from config.schemas import RawNewsItem
-from tools.normalizer import (
-    normalize, detect_disaster_type,
-    detect_severity, extract_location_hint
-)
+from tools.normalizer import normalize, detect_disaster_type, detect_severity
 
 
 def _make_news_item(title: str, description: str = "") -> RawNewsItem:
     """Helper: create a minimal RawNewsItem for testing."""
     import hashlib
+
     url = f"https://test.com/{hashlib.md5(title.encode()).hexdigest()[:8]}"
     return RawNewsItem(
         url=url,
@@ -46,9 +43,7 @@ class TestDetectDisasterType:
 
     def test_multiple_keywords_picks_strongest(self):
         """Text with 3 flood words + 1 earthquake -> FLOOD wins."""
-        result = detect_disaster_type(
-            "flood flooding inundation submerged due to earthquake"
-        )
+        result = detect_disaster_type("flood flooding inundation submerged due to earthquake")
         assert result == DisasterType.FLOOD
 
 
@@ -73,7 +68,7 @@ class TestNormalizeNews:
         """Valid news item should produce IncidentReport."""
         item = _make_news_item(
             "Severe flood in Chennai displaces thousands",
-            "Heavy rainfall causes Adyar river to overflow"
+            "Heavy rainfall causes Adyar river to overflow",
         )
         result = normalize(item, "newsapi")
         assert result is not None
@@ -97,7 +92,7 @@ class TestNormalizeNews:
         """Manual dict input should produce a valid IncidentReport."""
         raw = {
             "text": "Wildfire spreading rapidly near Bandipur",
-            "location": "Bandipur, Karnataka"
+            "location": "Bandipur, Karnataka",
         }
         result = normalize(raw, "manual")
         assert result is not None

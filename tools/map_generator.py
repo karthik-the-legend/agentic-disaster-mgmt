@@ -1,32 +1,39 @@
 import logging
 from datetime import datetime, timezone
 import folium
-from folium import GeoJson, CircleMarker, Marker
+from folium import GeoJson, CircleMarker
 from folium.plugins import MiniMap, Fullscreen
 
 from config.schemas import IncidentReport, AlertPackage
-from config.constants import Severity
 
 logger = logging.getLogger(__name__)
 
 # Severity -> visual color mapping
 SEVERITY_COLORS = {
     "critical": "#ff2020",
-    "high":     "#ff7700",
-    "medium":   "#ffcc00",
-    "low":      "#00cc44",
+    "high": "#ff7700",
+    "medium": "#ffcc00",
+    "low": "#00cc44",
 }
 
 # Tile layers: CRITICAL/HIGH gets dark dramatic theme, others get clean light theme
 TILE_LAYERS = {
-    "critical": ("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-                 "© OpenStreetMap © CartoDB"),
-    "high":     ("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-                 "© OpenStreetMap © CartoDB"),
-    "medium":   ("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-                 "© OpenStreetMap © CartoDB"),
-    "low":      ("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-                 "© OpenStreetMap © CartoDB"),
+    "critical": (
+        "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+        "© OpenStreetMap © CartoDB",
+    ),
+    "high": (
+        "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+        "© OpenStreetMap © CartoDB",
+    ),
+    "medium": (
+        "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+        "© OpenStreetMap © CartoDB",
+    ),
+    "low": (
+        "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
+        "© OpenStreetMap © CartoDB",
+    ),
 }
 
 
@@ -76,11 +83,11 @@ def generate_incident_map(
             zone_geojson,
             name="Impact Zone",
             style_function=lambda x: {
-                "fillColor":   incident_color,
-                "color":       incident_color,
+                "fillColor": incident_color,
+                "color": incident_color,
                 "fillOpacity": 0.15,
-                "weight":      2,
-                "dashArray":   "5 5",
+                "weight": 2,
+                "dashArray": "5 5",
             },
             tooltip=f"Impact Zone: {radius_km:.0f}km radius",
         ).add_to(m)
@@ -94,9 +101,7 @@ def generate_incident_map(
         fill_color=incident_color,
         fill_opacity=0.9,
         weight=3,
-        popup=folium.Popup(
-            _incident_popup_html(incident), max_width=320
-        ),
+        popup=folium.Popup(_incident_popup_html(incident), max_width=320),
         tooltip=f"INCIDENT: {incident.title[:50]}",
     ).add_to(m)
 
@@ -110,9 +115,7 @@ def generate_incident_map(
             fill=True,
             fill_color="#1e90ff",
             fill_opacity=0.8,
-            popup=folium.Popup(
-                _resource_popup_html(hosp, "Hospital"), max_width=250
-            ),
+            popup=folium.Popup(_resource_popup_html(hosp, "Hospital"), max_width=250),
             tooltip=f"Hospital: {hosp['name'][:30]} ({hosp['distance_km']}km)",
         ).add_to(m)
 
@@ -126,9 +129,7 @@ def generate_incident_map(
             fill=True,
             fill_color="#1a6b3a",
             fill_opacity=0.85,
-            popup=folium.Popup(
-                _resource_popup_html(base, "NDRF Base"), max_width=250
-            ),
+            popup=folium.Popup(_resource_popup_html(base, "NDRF Base"), max_width=250),
             tooltip=f"NDRF: {base['name'][:30]} ({base['distance_km']}km)",
         ).add_to(m)
 
@@ -141,7 +142,9 @@ def generate_incident_map(
     Fullscreen(position="topleft").add_to(m)
     folium.LayerControl(position="topright").add_to(m)
 
-    logger.info(f"Map generated: {incident.id} | {len(hospitals)} hospitals | {len(ndrf_bases)} NDRF bases")
+    logger.info(
+        f"Map generated: {incident.id} | {len(hospitals)} hospitals | {len(ndrf_bases)} NDRF bases"
+    )
     return m._repr_html_()
 
 
@@ -158,6 +161,7 @@ def generate_from_package(pkg: AlertPackage, nearby_resources: list[dict] | None
 # ─────────────────────────────────────────────────────────────────────────────
 # HTML POPUP BUILDERS
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def _incident_popup_html(incident: IncidentReport) -> str:
     sev_colors = {"critical": "#ff2020", "high": "#ff7700", "medium": "#ffcc00", "low": "#00cc44"}
@@ -197,7 +201,9 @@ def _resource_popup_html(resource: dict, label: str) -> str:
     </div>"""
 
 
-def _legend_html(incident: IncidentReport, hosp_count: int, ndrf_count: int, radius_km: float) -> str:
+def _legend_html(
+    incident: IncidentReport, hosp_count: int, ndrf_count: int, radius_km: float
+) -> str:
     sev = str(incident.severity).upper()
     if "." in sev:
         sev = sev.split(".")[-1].upper()

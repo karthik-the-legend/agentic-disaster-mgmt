@@ -1,21 +1,21 @@
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 from agents.coordinator import CoordinatorAgent
 from config.schemas import IncidentReport
 
 coord = CoordinatorAgent()
 
-raw = json.load(open('data/mock_incidents.json'))
+raw = json.load(open("data/mock_incidents.json"))
 test_incidents = [raw[0], raw[1], raw[2]]  # flood, earthquake, fire
 
 incidents = [
-    IncidentReport(**{
-        **i,
-        'timestamp': datetime.fromisoformat(i['timestamp'].replace('Z', '+00:00'))
-    })
+    IncidentReport(
+        **{**i, "timestamp": datetime.fromisoformat(i["timestamp"].replace("Z", "+00:00"))}
+    )
     for i in test_incidents
 ]
+
 
 async def run():
     print("=" * 60)
@@ -37,14 +37,14 @@ async def run():
 
         checks = {
             "IncidentReport (lat/lon)": inc.lat is not None and inc.lon is not None,
-            "Summary generated":        pkg.summary is not None,
-            "Classification done":      pkg.classification is not None,
-            "Resources recommended":    len(pkg.resources) >= 1,
-            "SMS <= 160 chars":         len(pkg.alert_sms) <= 160,
-            "Social <= 280 chars":      len(pkg.alert_social) <= 280,
-            "Zone created":             pkg.impact_zone_geojson is not None,
-            "Map HTML generated":       bool(pkg.map_html),
-            "Duration < 20s":           (pkg.pipeline_duration_seconds or 99) < 20,
+            "Summary generated": pkg.summary is not None,
+            "Classification done": pkg.classification is not None,
+            "Resources recommended": len(pkg.resources) >= 1,
+            "SMS <= 160 chars": len(pkg.alert_sms) <= 160,
+            "Social <= 280 chars": len(pkg.alert_social) <= 280,
+            "Zone created": pkg.impact_zone_geojson is not None,
+            "Map HTML generated": bool(pkg.map_html),
+            "Duration < 20s": (pkg.pipeline_duration_seconds or 99) < 20,
         }
 
         for check, result in checks.items():
@@ -68,12 +68,13 @@ async def run():
         # Save map to file
         if pkg.map_html:
             path = f"data/{inc.id}_map.html"
-            with open(path, 'w', encoding='utf-8') as f:
+            with open(path, "w", encoding="utf-8") as f:
                 f.write(pkg.map_html)
             print(f"     Map saved: {path}")
 
     print(f"\n{'='*60}")
     print(f"RESULT: {'ALL CHECKS PASSED' if all_pass else 'SOME CHECKS FAILED'}")
     print(f"{'='*60}")
+
 
 asyncio.run(run())

@@ -66,6 +66,7 @@ class ClassifierAgent(BaseAgent):
             self.log("classify_failed", {"error": str(e)}, level="ERROR")
             # Fallback: use heuristic classification from normalizer
             from tools.normalizer import detect_disaster_type
+
             fallback = detect_disaster_type(incident.raw_text)
             return ClassificationResult(
                 incident_id=incident.id,
@@ -106,12 +107,15 @@ class ClassifierAgent(BaseAgent):
         confidence = float(data.get("confidence", 0.5))
         needs_review = confidence < CONFIDENCE_THRESHOLD
 
-        self.log("classified", {
-            "incident_id": incident_id,
-            "primary": primary.value,
-            "confidence": confidence,
-            "needs_review": needs_review,
-        })
+        self.log(
+            "classified",
+            {
+                "incident_id": incident_id,
+                "primary": primary.value,
+                "confidence": confidence,
+                "needs_review": needs_review,
+            },
+        )
 
         return ClassificationResult(
             incident_id=incident_id,

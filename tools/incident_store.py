@@ -1,12 +1,10 @@
-import json
 import logging
-from datetime import datetime
 from typing import Optional
 
 import chromadb
 from chromadb.utils import embedding_functions
 
-from config.constants import CHROMA_DB_PATH, OPENAI_API_KEY
+from config.constants import CHROMA_DB_PATH
 from config.schemas import IncidentReport
 
 logger = logging.getLogger(__name__)
@@ -112,12 +110,14 @@ class IncidentStore:
 
         output = []
         for i, doc_id in enumerate(results["ids"][0]):
-            output.append({
-                "incident_id": doc_id,
-                "document":    results["documents"][0][i],
-                "metadata":    results["metadatas"][0][i],
-                "distance":    round(results["distances"][0][i], 4),
-            })
+            output.append(
+                {
+                    "incident_id": doc_id,
+                    "document": results["documents"][0][i],
+                    "metadata": results["metadatas"][0][i],
+                    "distance": round(results["distances"][0][i], 4),
+                }
+            )
 
         return output
 
@@ -127,16 +127,13 @@ class IncidentStore:
     def get_by_id(self, incident_id: str) -> Optional[dict]:
         """Retrieve a specific incident by its ID."""
         try:
-            result = self.collection.get(
-                ids=[incident_id],
-                include=["documents", "metadatas"]
-            )
+            result = self.collection.get(ids=[incident_id], include=["documents", "metadatas"])
             if not result["ids"]:
                 return None
             return {
                 "incident_id": result["ids"][0],
-                "document":    result["documents"][0],
-                "metadata":    result["metadatas"][0],
+                "document": result["documents"][0],
+                "metadata": result["metadatas"][0],
             }
         except Exception as e:
             logger.error(f"ChromaDB get_by_id failed: {e}")
@@ -172,10 +169,10 @@ class IncidentStore:
         """
         return {
             "disaster_type": str(incident.disaster_type),
-            "severity":      str(incident.severity),
-            "location":      incident.location,
-            "source":        incident.source,
-            "lat":           incident.lat or 0.0,
-            "lon":           incident.lon or 0.0,
-            "timestamp":     incident.timestamp.isoformat(),
+            "severity": str(incident.severity),
+            "location": incident.location,
+            "source": incident.source,
+            "lat": incident.lat or 0.0,
+            "lon": incident.lon or 0.0,
+            "timestamp": incident.timestamp.isoformat(),
         }

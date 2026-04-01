@@ -1,10 +1,8 @@
 import logging
-from datetime import datetime, timezone
-from typing import Optional
 
 import requests
 
-from config.constants import WEATHER_API_KEY, WEATHER_BASE_URL
+from config.constants import WEATHER_API_KEY
 from config.schemas import WeatherContext, IncidentReport
 
 logger = logging.getLogger(__name__)
@@ -58,12 +56,12 @@ class WeatherFetcher:
             resp = requests.get(
                 self.BASE_URL,
                 params={
-                    "lat":   lat,
-                    "lon":   lon,
+                    "lat": lat,
+                    "lon": lon,
                     "appid": self.api_key,
                     "units": "metric",
                 },
-                timeout=8
+                timeout=8,
             )
             resp.raise_for_status()
             data = resp.json()
@@ -73,7 +71,9 @@ class WeatherFetcher:
 
         ctx = self._parse_response(data)
         _weather_cache[cache_key] = ctx
-        logger.info(f"Weather fetched: {ctx.location_name} | {ctx.condition} | {ctx.wind_speed_kmh:.0f}km/h")
+        logger.info(
+            f"Weather fetched: {ctx.location_name} | {ctx.condition} | {ctx.wind_speed_kmh:.0f}km/h"
+        )
         return ctx
 
     def fetch_for_incident(self, incident: IncidentReport) -> WeatherContext | None:
@@ -85,25 +85,25 @@ class WeatherFetcher:
 
     def _parse_response(self, data: dict) -> WeatherContext:
         """Map OWM JSON response -> WeatherContext model."""
-        wind  = data.get("wind", {})
-        main  = data.get("main", {})
-        rain  = data.get("rain", {})
+        wind = data.get("wind", {})
+        main = data.get("main", {})
+        rain = data.get("rain", {})
         weather_list = data.get("weather", [{}])
 
-        wind_speed_ms  = float(wind.get("speed", 0))
+        wind_speed_ms = float(wind.get("speed", 0))
         wind_speed_kmh = round(wind_speed_ms * 3.6, 1)
-        visibility_km  = round(data.get("visibility", 10000) / 1000, 1)
+        visibility_km = round(data.get("visibility", 10000) / 1000, 1)
 
         return WeatherContext(
-            temperature_c=     round(float(main.get("temp", 25)), 1),
-            wind_speed_kmh=    wind_speed_kmh,
+            temperature_c=round(float(main.get("temp", 25)), 1),
+            wind_speed_kmh=wind_speed_kmh,
             wind_direction_deg=float(wind.get("deg", 0)),
-            rainfall_1h_mm=    float(rain.get("1h", 0)),
-            rainfall_3h_mm=    float(rain.get("3h", 0)),
-            humidity_pct=      float(main.get("humidity", 60)),
-            visibility_km=     visibility_km,
-            condition=         weather_list[0].get("description", "unknown").title(),
-            location_name=     data.get("name", "Unknown"),
+            rainfall_1h_mm=float(rain.get("1h", 0)),
+            rainfall_3h_mm=float(rain.get("3h", 0)),
+            humidity_pct=float(main.get("humidity", 60)),
+            visibility_km=visibility_km,
+            condition=weather_list[0].get("description", "unknown").title(),
+            location_name=data.get("name", "Unknown"),
         )
 
     def _offline_fallback(self, lat: float, lon: float) -> WeatherContext:

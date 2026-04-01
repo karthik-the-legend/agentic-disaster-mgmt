@@ -23,9 +23,9 @@ class SourceAggregator:
     """
 
     def __init__(self):
-        self._news     = NewsFetcher()
-        self._usgs     = USGSFetcher()
-        self._nws      = NWSFetcher()
+        self._news = NewsFetcher()
+        self._usgs = USGSFetcher()
+        self._nws = NWSFetcher()
         self._seen_ids: set[str] = set()
 
     def poll(
@@ -60,6 +60,7 @@ class SourceAggregator:
             # Requires tools/normalizer.py from Day 8
             try:
                 from tools.normalizer import normalize
+
                 news_items = self._news.fetch(page_size=max_per_source)
                 for item in news_items:
                     incident = normalize(item, "newsapi")
@@ -67,7 +68,9 @@ class SourceAggregator:
                         all_incidents.append(incident)
                 logger.info(f"NewsAPI contributed {len(news_items)} incidents")
             except ImportError:
-                logger.warning("Normalizer not yet available — skipping news source (complete Day 8 first)")
+                logger.warning(
+                    "Normalizer not yet available — skipping news source (complete Day 8 first)"
+                )
 
         # Deduplicate by incident ID
         unique = []
@@ -77,10 +80,7 @@ class SourceAggregator:
                 unique.append(inc)
 
         # Sort: CRITICAL -> HIGH -> MEDIUM -> LOW
-        unique.sort(
-            key=lambda x: SEVERITY_ORDER.get(x.severity, 0),
-            reverse=True
-        )
+        unique.sort(key=lambda x: SEVERITY_ORDER.get(x.severity, 0), reverse=True)
 
         logger.info(f"SourceAggregator: {len(unique)} total unique incidents")
         return unique

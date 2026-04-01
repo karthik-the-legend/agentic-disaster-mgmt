@@ -11,9 +11,21 @@ logger = logging.getLogger(__name__)
 
 # Severity amplifier words — doubles the relevance score
 SEVERITY_AMPLIFIERS = [
-    "deadly", "fatal", "catastrophic", "massive", "devastating",
-    "emergency", "evacuation", "casualties", "deaths", "killed",
-    "injured", "displaced", "rescue", "alert", "warning",
+    "deadly",
+    "fatal",
+    "catastrophic",
+    "massive",
+    "devastating",
+    "emergency",
+    "evacuation",
+    "casualties",
+    "deaths",
+    "killed",
+    "injured",
+    "displaced",
+    "rescue",
+    "alert",
+    "warning",
 ]
 
 
@@ -96,23 +108,18 @@ class NewsFetcher:
     # ───────────────────────────────────────────────────────
     # PRIVATE: API REQUEST
     # ───────────────────────────────────────────────────────
-    def _request_api(self, query: str, country: str,
-                     page_size: int, language: str) -> list[dict]:
+    def _request_api(self, query: str, country: str, page_size: int, language: str) -> list[dict]:
         """Make the actual HTTP request to NewsAPI."""
         params = {
-            "q":        query,
-            "apiKey":   self.api_key,
+            "q": query,
+            "apiKey": self.api_key,
             "pageSize": min(page_size, 100),
-            "sortBy":   "publishedAt",
+            "sortBy": "publishedAt",
             "language": language,
         }
 
         try:
-            resp = requests.get(
-                f"{self.base_url}/everything",
-                params=params,
-                timeout=10
-            )
+            resp = requests.get(f"{self.base_url}/everything", params=params, timeout=10)
             resp.raise_for_status()
             self._request_count += 1
             data = resp.json()
@@ -142,9 +149,7 @@ class NewsFetcher:
             return None
 
         try:
-            pub_at = datetime.fromisoformat(
-                article["publishedAt"].replace("Z", "+00:00")
-            )
+            pub_at = datetime.fromisoformat(article["publishedAt"].replace("Z", "+00:00"))
         except (KeyError, ValueError):
             pub_at = datetime.now(timezone.utc)
 

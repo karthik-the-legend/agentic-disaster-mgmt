@@ -5,11 +5,11 @@ from tools.usgs_fetcher import USGSFetcher
 from tools.news_fetcher import NewsFetcher
 from tools.geocoder import geocode
 from tools.incident_store import IncidentStore
-from tools.geo_utils import create_buffer_zone, haversine_distance_km
+from tools.geo_utils import create_buffer_zone
 from tools.normalizer import normalize
 
-_usgs  = USGSFetcher()
-_news  = NewsFetcher()
+_usgs = USGSFetcher()
+_news = NewsFetcher()
 _store = IncidentStore()
 
 
@@ -29,11 +29,21 @@ def fetch_recent_earthquakes(min_magnitude: str = "5.0") -> str:
     incidents = _usgs.fetch_recent(min_magnitude=mag, hours_back=48)
     if not incidents:
         return json.dumps({"message": f"No earthquakes >= M{mag} in last 48 hours"})
-    return json.dumps([{
-        "id": i.id, "title": i.title, "severity": str(i.severity),
-        "lat": i.lat, "lon": i.lon,
-        "time": i.timestamp.isoformat(),
-    } for i in incidents], indent=2)
+    return json.dumps(
+        [
+            {
+                "id": i.id,
+                "title": i.title,
+                "severity": str(i.severity),
+                "lat": i.lat,
+                "lon": i.lon,
+                "time": i.timestamp.isoformat(),
+            }
+            for i in incidents
+        ],
+        indent=2,
+    )
+
 
 @tool
 def fetch_disaster_news(keywords: str = "flood earthquake fire") -> str:
@@ -48,13 +58,22 @@ def fetch_disaster_news(keywords: str = "flood earthquake fire") -> str:
     kw_list = keywords.replace(",", " ").split()
     items = _news.fetch(keywords=kw_list, page_size=10)
     if not items:
-        return json.dumps({"message": "No recent news found. Use search_similar_incidents for historical data."})
-    return json.dumps([{
-        "title": i.title,
-        "source": i.source_name,
-        "relevance": i.relevance_score,
-        "published": i.published_at.isoformat(),
-    } for i in items], indent=2)
+        return json.dumps(
+            {"message": "No recent news found. Use search_similar_incidents for historical data."}
+        )
+    return json.dumps(
+        [
+            {
+                "title": i.title,
+                "source": i.source_name,
+                "relevance": i.relevance_score,
+                "published": i.published_at.isoformat(),
+            }
+            for i in items
+        ],
+        indent=2,
+    )
+
 
 @tool
 def geocode_location(location_name: str) -> str:
@@ -112,14 +131,19 @@ def calculate_impact_zone(coordinates_and_radius: str = "13.08,80.27,10") -> str
         parts = [p.strip() for p in coordinates_and_radius.split(",")]
         lat, lon, radius_km = float(parts[0]), float(parts[1]), float(parts[2])
     except Exception:
-        return json.dumps({"error": "Invalid input. Use format: lat,lon,radius_km e.g. 13.08,80.27,10"})
+        return json.dumps(
+            {"error": "Invalid input. Use format: lat,lon,radius_km e.g. 13.08,80.27,10"}
+        )
     zone = create_buffer_zone(lat, lon, radius_km)
-    return json.dumps({
-        "type": "impact_zone",
-        "centre": {"lat": lat, "lon": lon},
-        "radius_km": radius_km,
-        "geojson": zone,
-    })
+    return json.dumps(
+        {
+            "type": "impact_zone",
+            "centre": {"lat": lat, "lon": lon},
+            "radius_km": radius_km,
+            "geojson": zone,
+        }
+    )
+
 
 @tool
 def process_incident_text(incident_text: str, location: str = "") -> str:
@@ -140,12 +164,14 @@ def process_incident_text(incident_text: str, location: str = "") -> str:
     raw = {"text": incident_text, "location": location}
     incident = normalize(raw, "manual")
     if incident:
-        return json.dumps({
-            "id": incident.id,
-            "disaster_type": str(incident.disaster_type),
-            "severity": str(incident.severity),
-            "location": incident.location,
-        })
+        return json.dumps(
+            {
+                "id": incident.id,
+                "disaster_type": str(incident.disaster_type),
+                "severity": str(incident.severity),
+                "location": incident.location,
+            }
+        )
     return json.dumps({"error": "Could not parse incident text"})
 
 

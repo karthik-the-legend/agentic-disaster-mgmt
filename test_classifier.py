@@ -1,10 +1,10 @@
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 from agents.classifier import ClassifierAgent
 from config.schemas import IncidentReport
 
 agent = ClassifierAgent()
-incidents = json.load(open('data/mock_incidents.json'))
+incidents = json.load(open("data/mock_incidents.json"))
 
 print("=" * 70)
 print("CLASSIFIER AGENT TEST — All 10 Mock Incidents")
@@ -14,16 +14,22 @@ correct = 0
 total = 0
 
 for inc_data in incidents:
-    inc = IncidentReport(**{
-        **inc_data,
-        'timestamp': datetime.fromisoformat(inc_data['timestamp'].replace('Z', '+00:00'))
-    })
+    inc = IncidentReport(
+        **{
+            **inc_data,
+            "timestamp": datetime.fromisoformat(inc_data["timestamp"].replace("Z", "+00:00")),
+        }
+    )
     result = agent.classify(inc)
     total += 1
 
     if result:
-        expected = inc_data['disaster_type']
-        got = result.primary_type if isinstance(result.primary_type, str) else result.primary_type.value
+        expected = inc_data["disaster_type"]
+        got = (
+            result.primary_type
+            if isinstance(result.primary_type, str)
+            else result.primary_type.value
+        )
         match = "✅" if got == expected else "❌"
         if got == expected:
             correct += 1

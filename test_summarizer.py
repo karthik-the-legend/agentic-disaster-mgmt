@@ -1,20 +1,22 @@
 import json
-from datetime import datetime, timezone
+from datetime import datetime
 from agents.summarizer import SummarizerAgent
 from config.schemas import IncidentReport
 
 agent = SummarizerAgent()
-incidents = json.load(open('data/mock_incidents.json'))
+incidents = json.load(open("data/mock_incidents.json"))
 
 print("=" * 60)
 print("SUMMARIZER AGENT TEST — All 10 Mock Incidents")
 print("=" * 60)
 
 for inc_data in incidents:
-    inc = IncidentReport(**{
-        **inc_data,
-        'timestamp': datetime.fromisoformat(inc_data['timestamp'].replace('Z', '+00:00'))
-    })
+    inc = IncidentReport(
+        **{
+            **inc_data,
+            "timestamp": datetime.fromisoformat(inc_data["timestamp"].replace("Z", "+00:00")),
+        }
+    )
     result = agent.summarize(inc)
     if result:
         print(f"\nID: {inc.id} | Type: {inc.disaster_type} | Expected Risk: {inc.severity}")

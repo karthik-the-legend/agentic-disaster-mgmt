@@ -1,7 +1,5 @@
 import logging
 import math
-from typing import Any
-import geopandas as gpd
 from shapely.geometry import Point, mapping
 from shapely.ops import transform
 import pyproj
@@ -11,6 +9,7 @@ logger = logging.getLogger(__name__)
 # ─────────────────────────────────────────────────────────
 # IMPACT ZONE CREATION
 # ─────────────────────────────────────────────────────────
+
 
 def create_buffer_zone(
     lat: float,
@@ -40,12 +39,8 @@ def create_buffer_zone(
     )
     wgs84 = pyproj.CRS("EPSG:4326")
 
-    project_to_aeqd = pyproj.Transformer.from_crs(
-        wgs84, aeqd_crs, always_xy=True
-    ).transform
-    project_to_wgs84 = pyproj.Transformer.from_crs(
-        aeqd_crs, wgs84, always_xy=True
-    ).transform
+    project_to_aeqd = pyproj.Transformer.from_crs(wgs84, aeqd_crs, always_xy=True).transform
+    project_to_wgs84 = pyproj.Transformer.from_crs(aeqd_crs, wgs84, always_xy=True).transform
 
     point_aeqd = transform(project_to_aeqd, Point(lon, lat))
     circle_aeqd = point_aeqd.buffer(radius_km * 1000)  # km -> metres
@@ -66,12 +61,12 @@ def get_impact_radius_km(disaster_type: str, magnitude: float = 5.0) -> float:
         Radius in kilometres.
     """
     RADIUS_MAP = {
-        "flood":      15.0,
-        "fire":       8.0,
-        "cyclone":    100.0,
-        "tsunami":    50.0,
-        "landslide":  5.0,
-        "unknown":    10.0,
+        "flood": 15.0,
+        "fire": 8.0,
+        "cyclone": 100.0,
+        "tsunami": 50.0,
+        "landslide": 5.0,
+        "unknown": 10.0,
     }
     if disaster_type == "earthquake":
         # Empirical formula: radius grows with magnitude
@@ -83,6 +78,7 @@ def get_impact_radius_km(disaster_type: str, magnitude: float = 5.0) -> float:
 # ─────────────────────────────────────────────────────────
 # SPATIAL QUERIES
 # ─────────────────────────────────────────────────────────
+
 
 def points_within_zone(
     points: list[dict],
@@ -124,5 +120,5 @@ def haversine_distance_km(lat1: float, lon1: float, lat2: float, lon2: float) ->
     lat1, lon1, lat2, lon2 = map(math.radians, [lat1, lon1, lat2, lon2])
     dlat = lat2 - lat1
     dlon = lon2 - lon1
-    a = math.sin(dlat/2)**2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon/2)**2
+    a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
     return round(2 * R * math.asin(math.sqrt(a)), 2)

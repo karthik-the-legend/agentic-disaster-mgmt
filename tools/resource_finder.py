@@ -4,7 +4,6 @@ from functools import lru_cache
 from typing import Literal
 
 import geopandas as gpd
-from shapely.geometry import Point
 from tools.geo_utils import haversine_distance_km
 
 logger = logging.getLogger(__name__)
@@ -15,6 +14,7 @@ ResourceType = Literal["hospital", "ndrf_base", "all"]
 # ─────────────────────────────────────────────────────────────────────────────
 # LOAD RESOURCE DATA (cached — loaded once at import time)
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 @lru_cache(maxsize=1)
 def _load_hospitals() -> gpd.GeoDataFrame | None:
@@ -43,6 +43,7 @@ def _load_ndrf() -> gpd.GeoDataFrame | None:
 # ─────────────────────────────────────────────────────────────────────────────
 # PUBLIC API
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def find_nearest_resources(
     lat: float,
@@ -83,11 +84,7 @@ def find_nearest_resources(
 
 
 def _query_nearest(
-    gdf: gpd.GeoDataFrame | None,
-    lat: float,
-    lon: float,
-    radius_km: float,
-    max_results: int
+    gdf: gpd.GeoDataFrame | None, lat: float, lon: float, radius_km: float, max_results: int
 ) -> list[dict]:
     """Query a GeoDataFrame for features within radius_km of (lat, lon)."""
     if gdf is None:
@@ -96,10 +93,10 @@ def _query_nearest(
     # Fast pre-filter using bounding box
     deg_radius = radius_km / 111.0
     bbox_filter = (
-        (gdf.geometry.x >= lon - deg_radius) &
-        (gdf.geometry.x <= lon + deg_radius) &
-        (gdf.geometry.y >= lat - deg_radius) &
-        (gdf.geometry.y <= lat + deg_radius)
+        (gdf.geometry.x >= lon - deg_radius)
+        & (gdf.geometry.x <= lon + deg_radius)
+        & (gdf.geometry.y >= lat - deg_radius)
+        & (gdf.geometry.y <= lat + deg_radius)
     )
     candidates = gdf[bbox_filter].copy()
 
@@ -108,13 +105,10 @@ def _query_nearest(
 
     # Precise Haversine distance
     candidates["distance_km"] = candidates.apply(
-        lambda row: haversine_distance_km(
-            lat, lon,
-            row.geometry.y, row.geometry.x
-        ), axis=1
+        lambda row: haversine_distance_km(lat, lon, row.geometry.y, row.geometry.x), axis=1
     )
 
-    within  = candidates[candidates["distance_km"] <= radius_km]
+    within = candidates[candidates["distance_km"] <= radius_km]
     nearest = within.nsmallest(max_results, "distance_km")
 
     results = []
@@ -136,13 +130,15 @@ def _query_nearest(
         elif "properties" in row and isinstance(row["properties"], dict):
             resource_type = row["properties"].get("resource_type", "unknown")
 
-        results.append({
-            "name":            name,
-            "lat":             round(row.geometry.y, 4),
-            "lon":             round(row.geometry.x, 4),
-            "distance_km":     dist,
-            "travel_time_min": travel_min,
-            "resource_type":   resource_type,
-        })
+        results.append(
+            {
+                "name": name,
+                "lat": round(row.geometry.y, 4),
+                "lon": round(row.geometry.x, 4),
+                "distance_km": dist,
+                "travel_time_min": travel_min,
+                "resource_type": resource_type,
+            }
+        )
 
     return results

@@ -11,18 +11,33 @@ logger = logging.getLogger(__name__)
 # Keyword intensity -> severity score thresholds
 SEVERITY_KEYWORDS = {
     Severity.CRITICAL: [
-        "catastrophic", "mass casualties", "thousands dead",
-        "magnitude 7", "magnitude 8", "major tsunami",
-        "category 4", "category 5",
+        "catastrophic",
+        "mass casualties",
+        "thousands dead",
+        "magnitude 7",
+        "magnitude 8",
+        "major tsunami",
+        "category 4",
+        "category 5",
     ],
     Severity.HIGH: [
-        "deadly", "fatalities", "evacuation ordered",
-        "magnitude 6", "hundreds displaced", "emergency declared",
-        "category 3", "severe flooding",
+        "deadly",
+        "fatalities",
+        "evacuation ordered",
+        "magnitude 6",
+        "hundreds displaced",
+        "emergency declared",
+        "category 3",
+        "severe flooding",
     ],
     Severity.MEDIUM: [
-        "warning issued", "alert", "watch", "moderate damage",
-        "magnitude 5", "flooding reported", "injuries",
+        "warning issued",
+        "alert",
+        "watch",
+        "moderate damage",
+        "magnitude 5",
+        "flooding reported",
+        "injuries",
     ],
 }
 
@@ -112,6 +127,7 @@ def _normalize_manual(raw: dict) -> IncidentReport | None:
 # HELPER FUNCTIONS — exported for use in agents
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def detect_disaster_type(text: str) -> DisasterType:
     """
     Detect disaster type from text using keyword scoring.
@@ -156,11 +172,30 @@ def extract_location_hint(text: str) -> str:
     Note: GeoCoder (Day 9) will convert this -> (lat, lon).
     """
     KNOWN_LOCATIONS = [
-        "chennai", "mumbai", "kolkata", "delhi", "bangalore",
-        "hyderabad", "gujarat", "odisha", "assam", "uttarakhand",
-        "kerala", "andaman", "rajasthan", "bihar", "west bengal",
-        "uttar pradesh", "himachal", "nagaland", "manipur",
-        "india", "japan", "indonesia", "philippines", "chile",
+        "chennai",
+        "mumbai",
+        "kolkata",
+        "delhi",
+        "bangalore",
+        "hyderabad",
+        "gujarat",
+        "odisha",
+        "assam",
+        "uttarakhand",
+        "kerala",
+        "andaman",
+        "rajasthan",
+        "bihar",
+        "west bengal",
+        "uttar pradesh",
+        "himachal",
+        "nagaland",
+        "manipur",
+        "india",
+        "japan",
+        "indonesia",
+        "philippines",
+        "chile",
     ]
     text_lower = text.lower()
     for loc in KNOWN_LOCATIONS:

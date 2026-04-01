@@ -1,4 +1,3 @@
-import json
 import logging
 from config.constants import GROQ_MODEL_FAST as MODEL_FAST, Severity
 from config.schemas import IncidentReport, SummaryResult
@@ -73,7 +72,11 @@ class SummarizerAgent(BaseAgent):
             raw = await self._call_llm_async(prompt, SYSTEM_PROMPT, json_mode=True)
             return self._parse_to_result(incident.id, raw)
         except Exception as e:
-            self.log("summarize_async_failed", {"incident_id": incident.id, "error": str(e)}, level="ERROR")
+            self.log(
+                "summarize_async_failed",
+                {"incident_id": incident.id, "error": str(e)},
+                level="ERROR",
+            )
             return None
 
     def _process(self, incident: IncidentReport) -> SummaryResult | None:

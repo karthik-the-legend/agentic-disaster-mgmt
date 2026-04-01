@@ -1,6 +1,4 @@
 import logging
-import math
-from typing import Optional
 import geopandas as gpd
 from shapely.geometry import Point, mapping
 from shapely.ops import transform as shapely_transform
@@ -16,6 +14,7 @@ logger = logging.getLogger(__name__)
 # ─────────────────────────────────────────────────────────────────────────────
 # CORE: Accurate buffer zone using azimuthal equidistant projection
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def create_buffer_zone(lat: float, lon: float, radius_km: float) -> dict:
     """
@@ -34,16 +33,15 @@ def create_buffer_zone(lat: float, lon: float, radius_km: float) -> dict:
         GeoJSON dict (Polygon type, EPSG:4326)
     """
     aeqd_crs = pyproj.CRS(
-        f"+proj=aeqd +lat_0={lat} +lon_0={lon} "
-        f"+x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
+        f"+proj=aeqd +lat_0={lat} +lon_0={lon} " f"+x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
     )
     wgs84 = pyproj.CRS("EPSG:4326")
 
-    to_aeqd  = pyproj.Transformer.from_crs(wgs84, aeqd_crs, always_xy=True).transform
+    to_aeqd = pyproj.Transformer.from_crs(wgs84, aeqd_crs, always_xy=True).transform
     to_wgs84 = pyproj.Transformer.from_crs(aeqd_crs, wgs84, always_xy=True).transform
 
-    point_aeqd   = shapely_transform(to_aeqd, Point(lon, lat))
-    circle_aeqd  = point_aeqd.buffer(radius_km * 1000)  # km -> metres
+    point_aeqd = shapely_transform(to_aeqd, Point(lon, lat))
+    circle_aeqd = point_aeqd.buffer(radius_km * 1000)  # km -> metres
     circle_wgs84 = shapely_transform(to_wgs84, circle_aeqd)
 
     logger.debug(f"Zone: ({lat:.4f},{lon:.4f}) r={radius_km}km")
@@ -51,10 +49,7 @@ def create_buffer_zone(lat: float, lon: float, radius_km: float) -> dict:
 
 
 def create_wind_ellipse(
-    lat: float, lon: float,
-    radius_km: float,
-    wind_direction_deg: float,
-    wind_speed_kmh: float
+    lat: float, lon: float, radius_km: float, wind_direction_deg: float, wind_speed_kmh: float
 ) -> dict:
     """
     Create a wind-adjusted elliptical zone for fire/cyclone incidents.
@@ -72,12 +67,13 @@ def create_wind_ellipse(
         f"+proj=aeqd +lat_0={lat} +lon_0={lon} +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
     )
     wgs84 = pyproj.CRS("EPSG:4326")
-    to_aeqd  = pyproj.Transformer.from_crs(wgs84, aeqd_crs, always_xy=True).transform
+    to_aeqd = pyproj.Transformer.from_crs(wgs84, aeqd_crs, always_xy=True).transform
     to_wgs84 = pyproj.Transformer.from_crs(aeqd_crs, wgs84, always_xy=True).transform
 
     point_aeqd = shapely_transform(to_aeqd, Point(lon, lat))
 
     from shapely.affinity import scale, rotate
+
     base_circle = point_aeqd.buffer(radius_km * 1000)
     ellipse = scale(base_circle, xfact=1.0, yfact=stretch)
 
@@ -91,6 +87,7 @@ def create_wind_ellipse(
 # ─────────────────────────────────────────────────────────────────────────────
 # HIGH-LEVEL: Zone from IncidentReport (uses plugin for parameters)
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def zone_from_incident(
     incident: IncidentReport,
@@ -107,33 +104,40 @@ def zone_from_incident(
         logger.warning(f"No coordinates for incident {incident.id} — cannot create zone")
         return {}, 10.0
 
-    plugin     = get_plugin(str(incident.disaster_type))
+    plugin = get_plugin(str(incident.disaster_type))
     geo_params = plugin.get_geo_parameters()
-    shape      = geo_params.get("shape", "circle")
-    radius_km  = geo_params.get("default_radius_km", 10.0)
+    shape = geo_params.get("shape", "circle")
+    radius_km = geo_params.get("default_radius_km", 10.0)
 
     # Earthquake: scale by magnitude if available in raw_text
-    if incident.disaster_type == DisasterType.EARTHQUAKE or str(incident.disaster_type) == "earthquake":
+    if (
+        incident.disaster_type == DisasterType.EARTHQUAKE
+        or str(incident.disaster_type) == "earthquake"
+    ):
         mag = _extract_magnitude(incident.raw_text)
         if mag:
             radius_km = max(15.0, mag * 15.0)
 
     # Fire with wind data: use ellipse
-    if (incident.disaster_type == DisasterType.FIRE or str(incident.disaster_type) == "fire") and wind_speed_kmh > 10:
+    if (
+        incident.disaster_type == DisasterType.FIRE or str(incident.disaster_type) == "fire"
+    ) and wind_speed_kmh > 10:
         zone_geojson = create_wind_ellipse(
-            incident.lat, incident.lon,
-            radius_km, wind_direction_deg, wind_speed_kmh
+            incident.lat, incident.lon, radius_km, wind_direction_deg, wind_speed_kmh
         )
     else:
         zone_geojson = create_buffer_zone(incident.lat, incident.lon, radius_km)
 
-    logger.info(f"Zone created: {incident.id} | {incident.disaster_type} | r={radius_km:.1f}km | shape={shape}")
+    logger.info(
+        f"Zone created: {incident.id} | {incident.disaster_type} | r={radius_km:.1f}km | shape={shape}"
+    )
     return zone_geojson, radius_km
 
 
 def _extract_magnitude(text: str) -> float | None:
     """Extract earthquake magnitude from raw text using regex."""
     import re
+
     match = re.search(r"(?:magnitude|mag\.?)\s*(\d+\.?\d*)", text, re.IGNORECASE)
     if match:
         return float(match.group(1))
@@ -147,9 +151,9 @@ def _extract_magnitude(text: str) -> float | None:
 # POPULATION ESTIMATION
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def estimate_population_in_zone(
-    zone_geojson: dict,
-    population_gdf: gpd.GeoDataFrame | None = None
+    zone_geojson: dict, population_gdf: gpd.GeoDataFrame | None = None
 ) -> int:
     """
     Estimate population within an impact zone using GeoPandas spatial join.
@@ -166,6 +170,7 @@ def estimate_population_in_zone(
         Estimated number of people in the zone (rounded to nearest 100).
     """
     from shapely.geometry import shape
+
     zone_shape = shape(zone_geojson)
 
     if population_gdf is not None:
@@ -175,7 +180,7 @@ def estimate_population_in_zone(
 
     # Fallback: area-based estimate
     area_deg2 = zone_shape.area
-    area_km2  = area_deg2 * (111.32 ** 2)
+    area_km2 = area_deg2 * (111.32**2)
     india_avg_density = 400
     estimated = int(area_km2 * india_avg_density)
     return round(estimated, -2)
@@ -185,18 +190,23 @@ def estimate_population_in_zone(
 # GEOJSON EXPORT
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def save_zone_geojson(zone_geojson: dict, incident_id: str, output_dir: str = "data/zones") -> str:
     """Save a zone polygon to a GeoJSON file for external consumption."""
-    import json, os
+    import json
+    import os
+
     os.makedirs(output_dir, exist_ok=True)
     path = f"{output_dir}/{incident_id}_zone.geojson"
     feature = {
         "type": "FeatureCollection",
-        "features": [{
-            "type": "Feature",
-            "geometry": zone_geojson,
-            "properties": {"incident_id": incident_id}
-        }]
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": zone_geojson,
+                "properties": {"incident_id": incident_id},
+            }
+        ],
     }
     with open(path, "w") as f:
         json.dump(feature, f, indent=2)

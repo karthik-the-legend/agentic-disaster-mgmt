@@ -19,9 +19,7 @@ class IncidentReport(BaseModel):
     lon: Optional[float] = None
     disaster_type: DisasterType = DisasterType.UNKNOWN
     severity: Severity = Severity.MEDIUM
-    timestamp: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc)
-    )
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     raw_text: str = ""
     processed: bool = False
 
@@ -67,20 +65,19 @@ class AlertPackage(BaseModel):
     affected_radius_km: float = 10.0
     impact_zone_geojson: Optional[dict] = None
     map_html: Optional[str] = None
-    pipeline_start: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc)
-    )
+    pipeline_start: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     pipeline_duration_seconds: Optional[float] = None
     ai_disclaimer: str = (
-        "AI-generated suggestions. "
-        "Human verification required before deployment."
+        "AI-generated suggestions. " "Human verification required before deployment."
     )
 
 
 # ── NEW MODELS ADDED DAY 6 ────────────────────────────────
 
+
 class RawNewsItem(BaseModel):
     """Raw article directly from NewsAPI. Normalizer converts this -> IncidentReport."""
+
     url: str
     url_hash: str = ""
     title: str
@@ -100,6 +97,7 @@ class RawNewsItem(BaseModel):
 
 class RawUSGSEvent(BaseModel):
     """Raw earthquake event from USGS GeoJSON API."""
+
     usgs_id: str
     magnitude: float
     place: str
@@ -110,31 +108,36 @@ class RawUSGSEvent(BaseModel):
     tsunami_risk: bool = False
     detail_url: str = ""
 
+
 class WeatherContext(BaseModel):
     """Real-time weather at incident location for agent prompt injection."""
- 
-    temperature_c:      float = 25.0
-    wind_speed_kmh:     float = 0.0
+
+    temperature_c: float = 25.0
+    wind_speed_kmh: float = 0.0
     wind_direction_deg: float = 0.0
-    rainfall_1h_mm:     float = 0.0
-    rainfall_3h_mm:     float = 0.0
-    humidity_pct:       float = 60.0
-    visibility_km:      float = 10.0
-    condition:          str   = "Unknown"
-    location_name:      str   = "Unknown"
+    rainfall_1h_mm: float = 0.0
+    rainfall_3h_mm: float = 0.0
+    humidity_pct: float = 60.0
+    visibility_km: float = 10.0
+    condition: str = "Unknown"
+    location_name: str = "Unknown"
     fetched_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
- 
+
     def to_prompt_string(self) -> str:
         warnings = []
         if self.wind_speed_kmh > 45:
             warnings.append(f"HIGH WINDS ({self.wind_speed_kmh:.0f}km/h) — helicopter ops not safe")
         if self.rainfall_1h_mm > 20:
-            warnings.append(f"HEAVY RAIN ({self.rainfall_1h_mm:.1f}mm/hr) — road access may be blocked")
+            warnings.append(
+                f"HEAVY RAIN ({self.rainfall_1h_mm:.1f}mm/hr) — road access may be blocked"
+            )
         if self.humidity_pct < 20:
-            warnings.append(f"VERY LOW HUMIDITY ({self.humidity_pct:.0f}%) — extreme fire spread risk")
+            warnings.append(
+                f"VERY LOW HUMIDITY ({self.humidity_pct:.0f}%) — extreme fire spread risk"
+            )
         if self.visibility_km < 1:
             warnings.append(f"POOR VISIBILITY ({self.visibility_km:.1f}km) — aerial ops impossible")
- 
+
         wind_dir_name = self._deg_to_compass(self.wind_direction_deg)
         base = (
             f"Weather at {self.location_name}: {self.condition} | "
@@ -147,12 +150,11 @@ class WeatherContext(BaseModel):
         if warnings:
             base += "\nWEATHER WARNINGS:\n" + "\n".join(f"  - {w}" for w in warnings)
         return base
- 
+
     def _deg_to_compass(self, deg: float) -> str:
         dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
         return dirs[round(deg / 45) % 8]
- 
+
     def is_stale(self, max_age_minutes: int = 30) -> bool:
         age = (datetime.now(timezone.utc) - self.fetched_at).total_seconds() / 60
         return age > max_age_minutes
- 

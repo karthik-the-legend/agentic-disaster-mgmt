@@ -4,6 +4,7 @@ from langchain.prompts import PromptTemplate
 import logging
 
 from config.constants import GROQ_API_KEY, GROQ_MODEL_FAST as MODEL_FAST
+
 MODEL_SMART = MODEL_FAST  # Use fast model for ReAct to save tokens
 from tools.langchain_tools import ALL_TOOLS
 

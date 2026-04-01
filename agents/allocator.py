@@ -1,8 +1,10 @@
 import logging
 from config.constants import GROQ_MODEL_SMART as MODEL_SMART
 from config.schemas import (
-    IncidentReport, SummaryResult, ClassificationResult,
-    ResourceRecommendation, AlertPackage
+    IncidentReport,
+    SummaryResult,
+    ClassificationResult,
+    ResourceRecommendation,
 )
 from agents.base import BaseAgent
 from tools.incident_store import IncidentStore
@@ -98,10 +100,13 @@ class AllocatorAgent(BaseAgent):
         similar = self.store.search_similar(query, n_results=3)
         historical_context = self._format_historical(similar)
 
-        self.log("rag_retrieved", {
-            "incident_id": incident.id,
-            "similar_found": len(similar),
-        })
+        self.log(
+            "rag_retrieved",
+            {
+                "incident_id": incident.id,
+                "similar_found": len(similar),
+            },
+        )
 
         # Step 2: Build prompt with context
         prompt = USER_TEMPLATE.format(
@@ -109,9 +114,7 @@ class AllocatorAgent(BaseAgent):
             severity=incident.severity,
             location=incident.location,
             summary=summary.summary if summary else incident.raw_text[:300],
-            key_facts="\n".join(
-                f"- {f}" for f in (summary.key_facts if summary else [])
-            ),
+            key_facts="\n".join(f"- {f}" for f in (summary.key_facts if summary else [])),
             weather_context=weather_context,
             historical_context=historical_context,
         )
@@ -128,13 +131,15 @@ class AllocatorAgent(BaseAgent):
         resources = []
         for r in data.get("resources", []):
             try:
-                resources.append(ResourceRecommendation(
-                    resource_type=r["resource_type"],
-                    quantity=int(r.get("quantity", 1)),
-                    priority=int(r.get("priority", 3)),
-                    deploy_radius_km=float(r.get("deploy_radius_km", 10.0)),
-                    reasoning=r.get("reasoning", ""),
-                ))
+                resources.append(
+                    ResourceRecommendation(
+                        resource_type=r["resource_type"],
+                        quantity=int(r.get("quantity", 1)),
+                        priority=int(r.get("priority", 3)),
+                        deploy_radius_km=float(r.get("deploy_radius_km", 10.0)),
+                        reasoning=r.get("reasoning", ""),
+                    )
+                )
             except (KeyError, ValueError):
                 continue
 

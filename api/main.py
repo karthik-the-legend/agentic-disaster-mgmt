@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 from datetime import datetime, timezone
 from typing import Optional
@@ -38,7 +37,7 @@ app.add_middleware(
 
 # ─── Singleton Instances ──────────────────────────────────────────────────────
 coordinator = CoordinatorAgent()
-store       = IncidentStore()
+store = IncidentStore()
 
 # In-memory cache: incident_id → AlertPackage dict
 # NOTE: In production, replace with Redis
@@ -96,43 +95,44 @@ class IncidentSummary(BaseModel):
 # ─── Helper ───────────────────────────────────────────────────────────────────
 def _to_summary(incident: IncidentReport, pkg: dict) -> dict:
     return {
-        "id":                   incident.id,
-        "title":                incident.title,
-        "disaster_type":        str(incident.disaster_type),
-        "severity":             str(incident.severity),
-        "location":             incident.location,
-        "lat":                  incident.lat,
-        "lon":                  incident.lon,
-        "timestamp":            incident.timestamp.isoformat(),
-        "source":               incident.source,
-        "has_map":              bool(pkg.get("map_html")),
-        "alert_sms":            pkg.get("alert_sms", ""),
-        "resources":            len(pkg.get("resources", [])),
-        "pipeline_duration_s":  pkg.get("pipeline_duration_seconds"),
+        "id": incident.id,
+        "title": incident.title,
+        "disaster_type": str(incident.disaster_type),
+        "severity": str(incident.severity),
+        "location": incident.location,
+        "lat": incident.lat,
+        "lon": incident.lon,
+        "timestamp": incident.timestamp.isoformat(),
+        "source": incident.source,
+        "has_map": bool(pkg.get("map_html")),
+        "alert_sms": pkg.get("alert_sms", ""),
+        "resources": len(pkg.get("resources", [])),
+        "pipeline_duration_s": pkg.get("pipeline_duration_seconds"),
     }
 
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
+
 @app.get("/")
 async def root():
     return {
-        "name":              "ADMS API",
-        "version":           "1.0.0",
-        "incidents_cached":  len(_package_cache),
-        "docs":              "/docs",
+        "name": "ADMS API",
+        "version": "1.0.0",
+        "incidents_cached": len(_package_cache),
+        "docs": "/docs",
     }
 
 
 @app.get("/health")
 async def health():
     return {
-        "status":             "ok",
-        "agents_ready":       True,
-        "incidents_stored":   store.count(),
-        "incidents_cached":   len(_package_cache),
-        "ws_connections":     len(manager.active),
-        "timestamp":          datetime.now(timezone.utc).isoformat(),
+        "status": "ok",
+        "agents_ready": True,
+        "incidents_stored": store.count(),
+        "incidents_cached": len(_package_cache),
+        "ws_connections": len(manager.active),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -146,15 +146,9 @@ async def get_incidents(
     pkgs = list(_package_cache.values())
 
     if severity:
-        pkgs = [
-            p for p in pkgs
-            if p.get("incident", {}).get("severity") == severity
-        ]
+        pkgs = [p for p in pkgs if p.get("incident", {}).get("severity") == severity]
     if disaster_type:
-        pkgs = [
-            p for p in pkgs
-            if p.get("incident", {}).get("disaster_type") == disaster_type
-        ]
+        pkgs = [p for p in pkgs if p.get("incident", {}).get("disaster_type") == disaster_type]
 
     pkgs.sort(
         key=lambda p: p.get("incident", {}).get("timestamp", ""),
@@ -163,10 +157,7 @@ async def get_incidents(
 
     return {
         "total": len(pkgs),
-        "incidents": [
-            _to_summary(IncidentReport(**p["incident"]), p)
-            for p in pkgs[:limit]
-        ],
+        "incidents": [_to_summary(IncidentReport(**p["incident"]), p) for p in pkgs[:limit]],
     }
 
 
@@ -195,10 +186,10 @@ async def get_incident_map(incident_id: str):
     map_html = pkg.get("map_html")
     if not map_html:
         try:
-            incident   = IncidentReport(**pkg["incident"])
+            incident = IncidentReport(**pkg["incident"])
             zone, radius = zone_from_incident(incident)
-            resources  = find_nearest_resources(incident.lat, incident.lon, radius + 20)
-            map_html   = generate_incident_map(incident, zone, resources, radius)
+            resources = find_nearest_resources(incident.lat, incident.lon, radius + 20)
+            map_html = generate_incident_map(incident, zone, resources, radius)
             pkg["map_html"] = map_html
         except Exception as e:
             raise HTTPException(
@@ -219,9 +210,9 @@ async def process_incident(req: ProcessRequest):
         raise HTTPException(status_code=400, detail="Text cannot be empty")
 
     raw = {
-        "text":     req.text,
+        "text": req.text,
         "location": req.location,
-        "title":    req.title or req.text[:80],
+        "title": req.title or req.text[:80],
     }
 
     incident = normalize(raw, "manual")
@@ -247,10 +238,12 @@ async def process_incident(req: ProcessRequest):
     _package_cache[pkg.incident_id] = pkg_dict
 
     # Broadcast to all active WebSocket clients
-    await manager.broadcast({
-        "type": "new_incident",
-        "data": _to_summary(incident, pkg_dict),
-    })
+    await manager.broadcast(
+        {
+            "type": "new_incident",
+            "data": _to_summary(incident, pkg_dict),
+        }
+    )
 
     return {k: v for k, v in pkg_dict.items() if k != "map_html"}
 
@@ -265,10 +258,12 @@ async def websocket_live(ws: WebSocket):
     try:
         while True:
             await asyncio.sleep(25)
-            await ws.send_json({
-                "type":              "heartbeat",
-                "timestamp":         datetime.now(timezone.utc).isoformat(),
-                "cached_incidents":  len(_package_cache),
-            })
+            await ws.send_json(
+                {
+                    "type": "heartbeat",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "cached_incidents": len(_package_cache),
+                }
+            )
     except WebSocketDisconnect:
         manager.disconnect(ws)

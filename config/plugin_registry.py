@@ -5,9 +5,9 @@ from agents.plugins.fire import FirePlugin
 
 # Registry maps disaster type string -> plugin instance
 _REGISTRY: dict[str, DisasterPlugin] = {
-    "flood":      FloodPlugin(),
+    "flood": FloodPlugin(),
     "earthquake": EarthquakePlugin(),
-    "fire":       FirePlugin(),
+    "fire": FirePlugin(),
 }
 
 # Default plugin for unknown/unregistered types

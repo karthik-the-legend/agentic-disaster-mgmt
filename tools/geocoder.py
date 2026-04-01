@@ -17,29 +17,29 @@ _geocode_fn = RateLimiter(
     min_delay_seconds=1.1,
     error_wait_seconds=5.0,
     max_retries=2,
-    swallow_exceptions=True,   # Returns None instead of raising
+    swallow_exceptions=True,  # Returns None instead of raising
 )
 
 # Fallback coordinate table for common locations
 # Used when Nominatim times out (e.g. no internet in demo)
 FALLBACK_COORDS = {
-    "chennai":         (13.0827, 80.2707),
-    "mumbai":          (19.0760, 72.8777),
-    "kolkata":         (22.5726, 88.3639),
-    "delhi":           (28.6139, 77.2090),
-    "new delhi":       (28.6139, 77.2090),
-    "bangalore":       (12.9716, 77.5946),
-    "hyderabad":       (17.3850, 78.4867),
-    "ahmedabad":       (23.0225, 72.5714),
-    "bhuj":            (23.2420, 69.6669),
-    "guwahati":        (26.1445, 91.7362),
-    "port blair":      (11.6234, 92.7265),
-    "nainital":        (29.3803, 79.4636),
-    "kohima":          (25.6701, 94.1086),
-    "japan":           (36.2048, 138.2529),
-    "indonesia":       (-2.5489, 118.0149),
-    "chile":           (-35.6751, -71.5430),
-    "philippines":     (12.8797, 121.7740),
+    "chennai": (13.0827, 80.2707),
+    "mumbai": (19.0760, 72.8777),
+    "kolkata": (22.5726, 88.3639),
+    "delhi": (28.6139, 77.2090),
+    "new delhi": (28.6139, 77.2090),
+    "bangalore": (12.9716, 77.5946),
+    "hyderabad": (17.3850, 78.4867),
+    "ahmedabad": (23.0225, 72.5714),
+    "bhuj": (23.2420, 69.6669),
+    "guwahati": (26.1445, 91.7362),
+    "port blair": (11.6234, 92.7265),
+    "nainital": (29.3803, 79.4636),
+    "kohima": (25.6701, 94.1086),
+    "japan": (36.2048, 138.2529),
+    "indonesia": (-2.5489, 118.0149),
+    "chile": (-35.6751, -71.5430),
+    "philippines": (12.8797, 121.7740),
 }
 
 

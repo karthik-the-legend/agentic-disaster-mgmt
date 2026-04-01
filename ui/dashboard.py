@@ -3,31 +3,53 @@ ui/dashboard.py — ADMS Emergency Command Centre
 Rebuilt: vivid neon-on-dark palette, no broken div wrappers,
 proper Streamlit rendering throughout.
 """
+
 import asyncio
 import json
 import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
 
 import requests
 import streamlit as st
 import streamlit.components.v1 as components
 
 # ─── Config ───────────────────────────────────────────────────────────────────
-API_BASE   = os.getenv("API_BASE", "http://localhost:8000")
+API_BASE = os.getenv("API_BASE", "http://localhost:8000")
 PAGE_TITLE = "ADMS — Emergency Command Centre"
 
-SEV_COLOR  = {"critical":"#ff2d55","high":"#ff9500","medium":"#ffd60a","low":"#30d158"}
-SEV_BG     = {"critical":"rgba(255,45,85,0.12)","high":"rgba(255,149,0,0.1)","medium":"rgba(255,214,10,0.08)","low":"rgba(48,209,88,0.08)"}
-SEV_BORDER = {"critical":"rgba(255,45,85,0.4)","high":"rgba(255,149,0,0.35)","medium":"rgba(255,214,10,0.3)","low":"rgba(48,209,88,0.3)"}
-TYPE_ICON  = {"flood":"🌊","earthquake":"🌍","fire":"🔥","cyclone":"🌀","tsunami":"🌊","landslide":"⛰️","drought":"☀️","unknown":"⚠️"}
+SEV_COLOR = {"critical": "#ff2d55", "high": "#ff9500", "medium": "#ffd60a", "low": "#30d158"}
+SEV_BG = {
+    "critical": "rgba(255,45,85,0.12)",
+    "high": "rgba(255,149,0,0.1)",
+    "medium": "rgba(255,214,10,0.08)",
+    "low": "rgba(48,209,88,0.08)",
+}
+SEV_BORDER = {
+    "critical": "rgba(255,45,85,0.4)",
+    "high": "rgba(255,149,0,0.35)",
+    "medium": "rgba(255,214,10,0.3)",
+    "low": "rgba(48,209,88,0.3)",
+}
+TYPE_ICON = {
+    "flood": "🌊",
+    "earthquake": "🌍",
+    "fire": "🔥",
+    "cyclone": "🌀",
+    "tsunami": "🌊",
+    "landslide": "⛰️",
+    "drought": "☀️",
+    "unknown": "⚠️",
+}
 
-st.set_page_config(page_title=PAGE_TITLE, page_icon="🚨", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(
+    page_title=PAGE_TITLE, page_icon="🚨", layout="wide", initial_sidebar_state="collapsed"
+)
 
 # ─── CSS ──────────────────────────────────────────────────────────────────────
-st.markdown("""
+st.markdown(
+    """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&family=Bebas+Neue&display=swap');
 
@@ -281,16 +303,28 @@ html,body,[class*="css"]{
 [data-testid="stAlert"]{background:#0d1123!important;border-radius:3px!important;font-family:'JetBrains Mono',monospace!important;font-size:.65rem!important}
 [data-testid="stSpinner"]>div{border-top-color:#00d4ff!important}
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
+
 
 # ─── Session State ────────────────────────────────────────────────────────────
 def _init():
-    for k,v in {
-        "selected_id":None,"incidents":[],"packages":{},
-        "last_sms":"","processing":False,"api_health":{},"last_refresh":0.0,
+    for k, v in {
+        "selected_id": None,
+        "incidents": [],
+        "packages": {},
+        "last_sms": "",
+        "processing": False,
+        "api_health": {},
+        "last_refresh": 0.0,
     }.items():
-        if k not in st.session_state: st.session_state[k]=v
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+
 _init()
+
 
 # ─── API ──────────────────────────────────────────────────────────────────────
 def _get(path, timeout=5):
@@ -301,6 +335,7 @@ def _get(path, timeout=5):
     except:
         return None
 
+
 def _post(path, body, timeout=60):
     try:
         r = requests.post(f"{API_BASE}{path}", json=body, timeout=timeout)
@@ -309,11 +344,13 @@ def _post(path, body, timeout=60):
     except:
         return None
 
+
 def _refresh():
     d = _get("/incidents?limit=30")
     if d:
         st.session_state.incidents = d.get("incidents", [])
     st.session_state.last_refresh = time.time()
+
 
 def _map_html(iid):
     pkg = st.session_state.packages.get(iid, {})
@@ -331,6 +368,7 @@ def _map_html(iid):
         from tools.zone_mapper import zone_from_incident
         from tools.resource_finder import find_nearest_resources
         from tools.map_generator import generate_incident_map
+
         incident = IncidentReport(**inc)
         if not incident.has_coordinates():
             return ""
@@ -342,28 +380,37 @@ def _map_html(iid):
     except:
         return ""
 
+
 def _run_manual(text, loc):
     r = _post("/process", {"text": text, "location": loc})
     if r:
         iid = r.get("incident_id", "")
         st.session_state.packages[iid] = r
         inc = r.get("incident", {})
-        st.session_state.incidents.insert(0, {
-            "id": iid, "title": inc.get("title", text[:60]),
-            "disaster_type": inc.get("disaster_type", "unknown"),
-            "severity": inc.get("severity", "medium"),
-            "location": inc.get("location", loc),
-            "lat": inc.get("lat"), "lon": inc.get("lon"),
-            "timestamp": inc.get("timestamp", datetime.now(timezone.utc).isoformat()),
-            "source": "manual", "alert_sms": r.get("alert_sms", ""),
-            "has_map": False, "resources": len(r.get("resources", [])),
-        })
+        st.session_state.incidents.insert(
+            0,
+            {
+                "id": iid,
+                "title": inc.get("title", text[:60]),
+                "disaster_type": inc.get("disaster_type", "unknown"),
+                "severity": inc.get("severity", "medium"),
+                "location": inc.get("location", loc),
+                "lat": inc.get("lat"),
+                "lon": inc.get("lon"),
+                "timestamp": inc.get("timestamp", datetime.now(timezone.utc).isoformat()),
+                "source": "manual",
+                "alert_sms": r.get("alert_sms", ""),
+                "has_map": False,
+                "resources": len(r.get("resources", [])),
+            },
+        )
         st.session_state.selected_id = iid
         st.session_state.last_sms = r.get("alert_sms", "")
         return True
     try:
         from agents.coordinator import CoordinatorAgent
         from tools.normalizer import normalize
+
         raw = {"text": text, "location": loc, "title": text[:80]}
         incident = normalize(raw, "manual")
         if not incident:
@@ -376,21 +423,30 @@ def _run_manual(text, loc):
         pd = pkg.dict()
         iid = pkg.incident_id
         st.session_state.packages[iid] = pd
-        st.session_state.incidents.insert(0, {
-            "id": iid, "title": incident.title,
-            "disaster_type": str(incident.disaster_type),
-            "severity": str(incident.severity), "location": incident.location,
-            "lat": incident.lat, "lon": incident.lon,
-            "timestamp": incident.timestamp.isoformat(), "source": "manual",
-            "alert_sms": pkg.alert_sms, "has_map": bool(pkg.map_html),
-            "resources": len(pkg.resources),
-        })
+        st.session_state.incidents.insert(
+            0,
+            {
+                "id": iid,
+                "title": incident.title,
+                "disaster_type": str(incident.disaster_type),
+                "severity": str(incident.severity),
+                "location": incident.location,
+                "lat": incident.lat,
+                "lon": incident.lon,
+                "timestamp": incident.timestamp.isoformat(),
+                "source": "manual",
+                "alert_sms": pkg.alert_sms,
+                "has_map": bool(pkg.map_html),
+                "resources": len(pkg.resources),
+            },
+        )
         st.session_state.selected_id = iid
         st.session_state.last_sms = pkg.alert_sms
         return True
     except Exception as e:
         st.error(f"Pipeline error: {e}")
         return False
+
 
 def _load_mock():
     p = Path("data/mock_incidents.json")
@@ -401,9 +457,15 @@ def _load_mock():
         try:
             from agents.coordinator import CoordinatorAgent
             from config.schemas import IncidentReport
+
             raw = json.loads(p.read_text())[:5]
             incidents = [
-                IncidentReport(**{**i, "timestamp": datetime.fromisoformat(i["timestamp"].replace("Z", "+00:00"))})
+                IncidentReport(
+                    **{
+                        **i,
+                        "timestamp": datetime.fromisoformat(i["timestamp"].replace("Z", "+00:00")),
+                    }
+                )
                 for i in raw
             ]
             coord = CoordinatorAgent()
@@ -413,15 +475,22 @@ def _load_mock():
                 iid = pkg.incident_id
                 st.session_state.packages[iid] = pd
                 inc = pkg.incident
-                st.session_state.incidents.append({
-                    "id": iid, "title": inc.title,
-                    "disaster_type": str(inc.disaster_type),
-                    "severity": str(inc.severity), "location": inc.location,
-                    "lat": inc.lat, "lon": inc.lon,
-                    "timestamp": inc.timestamp.isoformat(), "source": inc.source,
-                    "alert_sms": pkg.alert_sms, "has_map": bool(pkg.map_html),
-                    "resources": len(pkg.resources),
-                })
+                st.session_state.incidents.append(
+                    {
+                        "id": iid,
+                        "title": inc.title,
+                        "disaster_type": str(inc.disaster_type),
+                        "severity": str(inc.severity),
+                        "location": inc.location,
+                        "lat": inc.lat,
+                        "lon": inc.lon,
+                        "timestamp": inc.timestamp.isoformat(),
+                        "source": inc.source,
+                        "alert_sms": pkg.alert_sms,
+                        "has_map": bool(pkg.map_html),
+                        "resources": len(pkg.resources),
+                    }
+                )
             crits = [i for i in st.session_state.incidents if i.get("severity") == "critical"]
             st.session_state.selected_id = (crits or st.session_state.incidents)[0]["id"]
         except Exception as e:
@@ -429,6 +498,7 @@ def _load_mock():
             return
     st.success(f"✓ {len(pkgs)} incidents loaded")
     st.rerun()
+
 
 # ─── HEADER ───────────────────────────────────────────────────────────────────
 def render_header():
@@ -443,7 +513,8 @@ def render_header():
     hc = "#ff9500" if nh > 0 else "rgba(255,255,255,.28)"
     ac = "#30d158" if ok else "#ff2d55"
     at = "ONLINE" if ok else "OFFLINE"
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div class="hdr">
   <div class="hdr-logo">⬡ ADMS</div>
   <div class="hdr-tag">
@@ -474,19 +545,33 @@ def render_header():
     <div class="live-dot"></div>
     <div class="live-txt">LIVE</div>
   </div>
-</div>""", unsafe_allow_html=True)
+</div>""",
+        unsafe_allow_html=True,
+    )
+
 
 # ─── LEFT PANEL ───────────────────────────────────────────────────────────────
 def render_left():
-    st.markdown('<div class="sec-lbl"><div class="sec-accent"></div>Incident Feed</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sec-lbl"><div class="sec-accent"></div>Incident Feed</div>',
+        unsafe_allow_html=True,
+    )
 
     c1, c2 = st.columns(2)
     with c1:
-        sev_f = st.selectbox("SEV", ["All","critical","high","medium","low"],
-                             label_visibility="collapsed", key="sev_f")
+        sev_f = st.selectbox(
+            "SEV",
+            ["All", "critical", "high", "medium", "low"],
+            label_visibility="collapsed",
+            key="sev_f",
+        )
     with c2:
-        type_f = st.selectbox("TYPE", ["All","flood","earthquake","fire","cyclone","landslide"],
-                              label_visibility="collapsed", key="type_f")
+        type_f = st.selectbox(
+            "TYPE",
+            ["All", "flood", "earthquake", "fire", "cyclone", "landslide"],
+            label_visibility="collapsed",
+            key="type_f",
+        )
 
     b1, b2 = st.columns(2)
     with b1:
@@ -501,10 +586,16 @@ def render_left():
     st.markdown("<div style='height:4px'></div>", unsafe_allow_html=True)
 
     incs = st.session_state.incidents
-    filtered = [i for i in incs if (sev_f == "All" or i.get("severity") == sev_f) and (type_f == "All" or i.get("disaster_type") == type_f)]
+    filtered = [
+        i
+        for i in incs
+        if (sev_f == "All" or i.get("severity") == sev_f)
+        and (type_f == "All" or i.get("disaster_type") == type_f)
+    ]
 
     if not filtered:
-        st.markdown("""
+        st.markdown(
+            """
 <div style="text-align:center;padding:32px 16px;
             border:1px dashed rgba(59,130,246,.2);border-radius:6px;
             color:rgba(255,255,255,.5);font-family:'Space Grotesk',sans-serif;
@@ -514,24 +605,32 @@ def render_left():
   <span style="color:rgba(255,255,255,.32);font-size:0.75rem">
     Load mock data or trigger manually below
   </span>
-</div>""", unsafe_allow_html=True)
+</div>""",
+            unsafe_allow_html=True,
+        )
     else:
         n = len(filtered)
-        st.markdown(f'<div style="font-family:\'Space Grotesk\',sans-serif;font-size:0.75rem;font-weight:600;color:rgba(255,255,255,.45);margin-bottom:6px">{n} RECORD{"S" if n!=1 else ""} FOUND</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div style="font-family:\'Space Grotesk\',sans-serif;font-size:0.75rem;font-weight:600;color:rgba(255,255,255,.45);margin-bottom:6px">{n} RECORD{"S" if n!=1 else ""} FOUND</div>',
+            unsafe_allow_html=True,
+        )
         for inc in filtered:
-            iid   = inc.get("id", "")
-            sev   = inc.get("severity", "low")
+            iid = inc.get("id", "")
+            sev = inc.get("severity", "low")
             dtype = inc.get("disaster_type", "unknown")
             title = inc.get("title", "Unknown")
-            loc   = inc.get("location", "")
-            ts    = inc.get("timestamp", "")[:16].replace("T", " ")
-            sel   = st.session_state.selected_id == iid
-            sc    = SEV_COLOR.get(sev, "#888")
-            sbg   = SEV_BG.get(sev, "transparent")
-            sbr   = SEV_BORDER.get(sev, "rgba(255,255,255,.1)")
-            ti    = TYPE_ICON.get(dtype, "⚠️")
-            sel_style = f"box-shadow:0 0 0 2px rgba(59,130,246,.4);background:#111827;" if sel else ""
-            st.markdown(f"""
+            loc = inc.get("location", "")
+            ts = inc.get("timestamp", "")[:16].replace("T", " ")
+            sel = st.session_state.selected_id == iid
+            sc = SEV_COLOR.get(sev, "#888")
+            sbg = SEV_BG.get(sev, "transparent")
+            sbr = SEV_BORDER.get(sev, "rgba(255,255,255,.1)")
+            ti = TYPE_ICON.get(dtype, "⚠️")
+            sel_style = (
+                "box-shadow:0 0 0 2px rgba(59,130,246,.4);background:#111827;" if sel else ""
+            )
+            st.markdown(
+                f"""
 <div class="icard" style="border-left-color:{sc};{sel_style}">
   <div class="icard-row1">
     <span class="sev-tag" style="color:{sc};border-color:{sc}35;background:{sbg}">{sev.upper()}</span>
@@ -542,25 +641,39 @@ def render_left():
     <span class="icard-loc">📍 {loc[:28]}</span>
     <span class="icard-ts">{ts}</span>
   </div>
-</div>""", unsafe_allow_html=True)
+</div>""",
+                unsafe_allow_html=True,
+            )
             lbl = "▶ VIEWING" if sel else "SELECT"
             if st.button(lbl, key=f"s_{iid}", use_container_width=True):
                 st.session_state.selected_id = iid
                 st.rerun()
 
     # Manual trigger
-    st.markdown("""
+    st.markdown(
+        """
 <div style="height:10px"></div>
 <div class="sec-lbl"><div class="sec-accent"></div>Manual Pipeline Trigger</div>
 <div style="font-family:'Space Grotesk',sans-serif;font-size:0.82rem;
             color:rgba(255,255,255,.5);margin-bottom:8px;line-height:1.5">
   Run any raw alert text through all 5 agents
-</div>""", unsafe_allow_html=True)
+</div>""",
+        unsafe_allow_html=True,
+    )
 
-    txt = st.text_area("Alert", height=100, label_visibility="collapsed", key="trigger_text",
-                       placeholder="Paste raw disaster alert…\n\nE.g. 7.2 magnitude earthquake near Delhi, multiple buildings collapsed, 200,000 residents at risk")
-    loc = st.text_input("Loc", label_visibility="collapsed", key="trigger_loc",
-                        placeholder="Location hint — e.g. Delhi, India")
+    txt = st.text_area(
+        "Alert",
+        height=100,
+        label_visibility="collapsed",
+        key="trigger_text",
+        placeholder="Paste raw disaster alert…\n\nE.g. 7.2 magnitude earthquake near Delhi, multiple buildings collapsed, 200,000 residents at risk",
+    )
+    loc = st.text_input(
+        "Loc",
+        label_visibility="collapsed",
+        key="trigger_loc",
+        placeholder="Location hint — e.g. Delhi, India",
+    )
     can = bool(str(txt or "").strip()) and not st.session_state.processing
     if st.button("⚡  RUN AGENT PIPELINE", disabled=not can, use_container_width=True, key="k_run"):
         st.session_state.processing = True
@@ -573,7 +686,8 @@ def render_left():
 
     if st.session_state.last_sms:
         sms = st.session_state.last_sms
-        st.markdown(f"""
+        st.markdown(
+            f"""
 <div style="margin-top:10px">
   <div style="font-family:'Space Grotesk',sans-serif;font-size:0.75rem;font-weight:700;
               letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:6px">
@@ -584,18 +698,25 @@ def render_left():
               color:rgba(255,255,255,.3);text-align:right;margin-top:4px">
     {len(sms)} / 160 chars
   </div>
-</div>""", unsafe_allow_html=True)
+</div>""",
+            unsafe_allow_html=True,
+        )
+
 
 # ─── CENTRE PANEL ─────────────────────────────────────────────────────────────
 def render_centre():
     sel_id = st.session_state.selected_id
-    incs   = st.session_state.incidents
-    pkgs   = st.session_state.packages
+    incs = st.session_state.incidents
+    pkgs = st.session_state.packages
 
-    st.markdown('<div class="sec-lbl"><div class="sec-accent"></div>Impact Map</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sec-lbl"><div class="sec-accent"></div>Impact Map</div>',
+        unsafe_allow_html=True,
+    )
 
     if not sel_id:
-        st.markdown("""
+        st.markdown(
+            """
 <div class="map-ph">
   <div class="map-ph-ring1"></div><div class="map-ph-ring2"></div>
   <div class="map-ph-sweep"></div>
@@ -605,7 +726,9 @@ def render_centre():
               color:rgba(255,255,255,.28);letter-spacing:.05em;z-index:1">
     Select from feed or trigger pipeline
   </div>
-</div>""", unsafe_allow_html=True)
+</div>""",
+            unsafe_allow_html=True,
+        )
         return
 
     sel = next((i for i in incs if i.get("id") == sel_id), None)
@@ -613,16 +736,17 @@ def render_centre():
         st.warning("Incident not found.")
         return
 
-    sev   = sel.get("severity", "medium")
+    sev = sel.get("severity", "medium")
     dtype = sel.get("disaster_type", "unknown")
     title = sel.get("title", "")
-    loc   = sel.get("location", "")
-    sc    = SEV_COLOR.get(sev, "#888")
-    sbg   = SEV_BG.get(sev, "transparent")
-    sbr   = SEV_BORDER.get(sev, "#888")
-    ti    = TYPE_ICON.get(dtype, "⚠️")
+    loc = sel.get("location", "")
+    sc = SEV_COLOR.get(sev, "#888")
+    sbg = SEV_BG.get(sev, "transparent")
+    sbr = SEV_BORDER.get(sev, "#888")
+    ti = TYPE_ICON.get(dtype, "⚠️")
 
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div style="background:#0d1117;border:1px solid rgba(255,255,255,.1);
             border-bottom:none;border-radius:6px 6px 0 0;
             padding:10px 16px;display:flex;align-items:center;gap:10px">
@@ -636,14 +760,17 @@ def render_centre():
                color:{sc};padding:4px 12px;border:1px solid {sbr};border-radius:4px;background:{sbg}">
     {sev.upper()}
   </span>
-</div>""", unsafe_allow_html=True)
+</div>""",
+        unsafe_allow_html=True,
+    )
 
     with st.spinner(""):
         mh = _map_html(sel_id)
     if mh:
         components.html(mh, height=410, scrolling=False)
     else:
-        st.markdown("""
+        st.markdown(
+            """
 <div style="height:410px;background:#090c18;border:1px solid rgba(255,255,255,.08);
             border-radius:0 0 4px 4px;display:flex;flex-direction:column;
             align-items:center;justify-content:center;gap:10px;
@@ -651,31 +778,37 @@ def render_centre():
             font-size:.62rem;letter-spacing:.15em;text-transform:uppercase">
   <div style="font-size:2.2rem;opacity:.2">🗺</div>
   Map unavailable — no coordinates
-</div>""", unsafe_allow_html=True)
+</div>""",
+            unsafe_allow_html=True,
+        )
 
     st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
-    st.markdown('<div class="sec-lbl"><div class="sec-accent"></div>Incident Intelligence</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sec-lbl"><div class="sec-accent"></div>Incident Intelligence</div>',
+        unsafe_allow_html=True,
+    )
 
     pkg = pkgs.get(sel_id, {})
     if not pkg:
         st.info("Process this incident through the pipeline to see full intelligence.")
         return
 
-    summ      = pkg.get("summary") or {}
-    classif   = pkg.get("classification") or {}
+    summ = pkg.get("summary") or {}
+    classif = pkg.get("classification") or {}
     resources = pkg.get("resources", [])
-    sms       = pkg.get("alert_sms", "")
-    social    = pkg.get("alert_social", "")
-    official  = pkg.get("alert_official", "")
-    duration  = pkg.get("pipeline_duration_seconds", "?")
-    radius    = pkg.get("affected_radius_km", "?")
+    sms = pkg.get("alert_sms", "")
+    social = pkg.get("alert_social", "")
+    official = pkg.get("alert_official", "")
+    duration = pkg.get("pipeline_duration_seconds", "?")
+    radius = pkg.get("affected_radius_km", "?")
 
     summary_text = summ.get("summary", "") if isinstance(summ, dict) else ""
-    facts        = summ.get("key_facts", []) if isinstance(summ, dict) else []
-    conf         = float(classif.get("confidence", 0)) if isinstance(classif, dict) else 0
-    cc2          = "#30d158" if conf >= .75 else "#ffd60a" if conf >= .5 else "#ff2d55"
+    facts = summ.get("key_facts", []) if isinstance(summ, dict) else []
+    conf = float(classif.get("confidence", 0)) if isinstance(classif, dict) else 0
+    cc2 = "#30d158" if conf >= 0.75 else "#ffd60a" if conf >= 0.5 else "#ff2d55"
 
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div class="mgrid">
   <div class="mcell">
     <div class="mcell-v" style="color:#3b82f6">{str(dtype).upper()}</div>
@@ -693,78 +826,102 @@ def render_centre():
     <div class="mcell-v" style="color:#ff9500">{radius}</div>
     <div class="mcell-l">Radius (km)</div>
   </div>
-</div>""", unsafe_allow_html=True)
+</div>""",
+        unsafe_allow_html=True,
+    )
 
     if summary_text:
-        st.markdown(f"""
+        st.markdown(
+            f"""
 <div class="dbox">
   <div class="dbox-lbl">AI Summary</div>
   <div style="font-family:Georgia,serif;font-style:italic;font-size:0.88rem;
               color:rgba(255,255,255,.72);line-height:1.85">{summary_text}</div>
   <div style="text-align:right;margin-top:8px;font-family:'Space Grotesk',sans-serif;
               font-size:0.72rem;color:rgba(255,255,255,.35)">⏱ {duration}s pipeline</div>
-</div>""", unsafe_allow_html=True)
+</div>""",
+            unsafe_allow_html=True,
+        )
 
     c1, c2 = st.columns(2)
     with c1:
         if facts:
             fh = "".join(f'<div class="fact"><span class="fact-b">›</span>{f}</div>' for f in facts)
-            st.markdown(f'<div class="dbox"><div class="dbox-lbl">Key Facts</div>{fh}</div>', unsafe_allow_html=True)
+            st.markdown(
+                f'<div class="dbox"><div class="dbox-lbl">Key Facts</div>{fh}</div>',
+                unsafe_allow_html=True,
+            )
     with c2:
         if resources:
             rh = ""
             for r in resources[:6]:
                 if isinstance(r, dict):
-                    nm = r.get("resource_type","?").replace("_"," ").title()
-                    qt = r.get("quantity","?")
-                    pr = r.get("priority","?")
+                    nm = r.get("resource_type", "?").replace("_", " ").title()
+                    qt = r.get("quantity", "?")
+                    pr = r.get("priority", "?")
                 else:
                     nm, qt, pr = str(r), "?", "?"
                 rh += f'<div class="rrow"><span class="rrow-p">{pr}</span><span class="rrow-n">{nm}</span><span class="rrow-q">×{qt}</span></div>'
-            st.markdown(f'<div class="dbox"><div class="dbox-lbl">Deployed Resources</div>{rh}</div>', unsafe_allow_html=True)
+            st.markdown(
+                f'<div class="dbox"><div class="dbox-lbl">Deployed Resources</div>{rh}</div>',
+                unsafe_allow_html=True,
+            )
 
     if sms:
-        st.markdown(f"""
+        st.markdown(
+            f"""
 <div style="margin-bottom:8px">
   <div style="font-family:'Space Grotesk',sans-serif;font-size:0.78rem;font-weight:700;
               letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:6px">
     📱 SMS Alert — {len(sms)} chars
   </div>
   <div class="sms-box">{sms}</div>
-</div>""", unsafe_allow_html=True)
+</div>""",
+            unsafe_allow_html=True,
+        )
 
     if social:
-        st.markdown(f'<div class="dbox"><div class="dbox-lbl">🐦 Social Alert</div><div class="dbox-val">{social}</div></div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="dbox"><div class="dbox-lbl">🐦 Social Alert</div><div class="dbox-val">{social}</div></div>',
+            unsafe_allow_html=True,
+        )
 
     if official:
         with st.expander("📄 Official Bulletin"):
             st.markdown(f'<div class="official">{official}</div>', unsafe_allow_html=True)
 
-    d = pkg.get("ai_disclaimer","")
+    d = pkg.get("ai_disclaimer", "")
     if d:
-        st.markdown(f'<div style="font-family:\'Space Grotesk\',sans-serif;font-size:0.72rem;color:rgba(255,255,255,.32);text-align:center;margin-top:10px">{d}</div>', unsafe_allow_html=True)
+        st.markdown(
+            f"<div style=\"font-family:'Space Grotesk',sans-serif;font-size:0.72rem;color:rgba(255,255,255,.32);text-align:center;margin-top:10px\">{d}</div>",
+            unsafe_allow_html=True,
+        )
+
 
 # ─── RIGHT PANEL ──────────────────────────────────────────────────────────────
 def render_right():
-    h       = st.session_state.api_health
-    incs    = st.session_state.incidents
-    pkgs    = st.session_state.packages
+    h = st.session_state.api_health
+    incs = st.session_state.incidents
+    pkgs = st.session_state.packages
     is_proc = st.session_state.processing
-    ok      = h.get("status") == "ok"
-    stored  = h.get("incidents_stored", len(pkgs))
-    last_ts = h.get("timestamp","")
+    ok = h.get("status") == "ok"
+    stored = h.get("incidents_stored", len(pkgs))
+    last_ts = h.get("timestamp", "")
     last_fmt = last_ts[11:19] if len(last_ts) >= 19 else "—"
     ac = "#30d158" if ok else "#ff2d55"
     at = "ONLINE" if ok else "OFFLINE"
 
-    st.markdown('<div class="sec-lbl"><div class="sec-accent"></div>Agent Pipeline</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sec-lbl"><div class="sec-accent"></div>Agent Pipeline</div>',
+        unsafe_allow_html=True,
+    )
     agents = [
-        ("📰","Source Aggregator","~1.2s"),
-        ("🔧","Normalizer","~0.1s"),
-        ("📝","Summarizer","~3.8s"),
-        ("🔍","Classifier","~3.6s"),
-        ("📦","Resource Allocator","~5.2s"),
-        ("📢","Alert Generator","~2.1s"),
+        ("📰", "Source Aggregator", "~1.2s"),
+        ("🔧", "Normalizer", "~0.1s"),
+        ("📝", "Summarizer", "~3.8s"),
+        ("🔍", "Classifier", "~3.6s"),
+        ("📦", "Resource Allocator", "~5.2s"),
+        ("📢", "Alert Generator", "~2.1s"),
     ]
     status = "ready" if (ok or len(pkgs) > 0) else "idle"
     ah = ""
@@ -773,8 +930,12 @@ def render_right():
         ah += f'<div class="arow"><span class="arow-icon">{icon}</span><span class="arow-name">{name}</span><span class="arow-dot {dc}"></span><span class="arow-t">{avg}</span></div>'
     st.markdown(ah, unsafe_allow_html=True)
 
-    st.markdown('<div class="sec-lbl" style="margin-top:14px"><div class="sec-accent"></div>System Status</div>', unsafe_allow_html=True)
-    st.markdown(f"""
+    st.markdown(
+        '<div class="sec-lbl" style="margin-top:14px"><div class="sec-accent"></div>System Status</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        f"""
 <div class="dbox">
   <div class="srow"><span class="srow-k">API Backend</span>
     <span class="srow-v" style="color:{ac};font-weight:700;font-size:0.85rem;letter-spacing:.05em">{at}</span></div>
@@ -782,9 +943,14 @@ def render_right():
   <div class="srow"><span class="srow-k">Session cache</span><span class="srow-v">{len(pkgs)}</span></div>
   <div class="srow"><span class="srow-k">WS connections</span><span class="srow-v">{h.get("ws_connections",0)}</span></div>
   <div class="srow" style="border:none"><span class="srow-k">Last check</span><span class="srow-v">{last_fmt}</span></div>
-</div>""", unsafe_allow_html=True)
+</div>""",
+        unsafe_allow_html=True,
+    )
 
-    st.markdown('<div class="sec-lbl" style="margin-top:14px"><div class="sec-accent"></div>Quick Actions</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sec-lbl" style="margin-top:14px"><div class="sec-accent"></div>Quick Actions</div>',
+        unsafe_allow_html=True,
+    )
     if st.button("↻  Refresh Incidents", use_container_width=True, key="r_ref"):
         st.session_state.api_health = _get("/health") or {}
         _refresh()
@@ -798,11 +964,14 @@ def render_right():
         st.rerun()
 
     if incs:
-        st.markdown('<div class="sec-lbl" style="margin-top:14px"><div class="sec-accent"></div>Severity Breakdown</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="sec-lbl" style="margin-top:14px"><div class="sec-accent"></div>Severity Breakdown</div>',
+            unsafe_allow_html=True,
+        )
         total = len(incs) or 1
         bh = ""
-        for s in ["critical","high","medium","low"]:
-            n   = sum(1 for i in incs if i.get("severity") == s)
+        for s in ["critical", "high", "medium", "low"]:
+            n = sum(1 for i in incs if i.get("severity") == s)
             pct = round(n / total * 100)
             col = SEV_COLOR[s]
             bh += f"""
@@ -817,14 +986,21 @@ def render_right():
 </div>"""
         st.markdown(f'<div class="dbox">{bh}</div>', unsafe_allow_html=True)
 
-    smss = [i.get("alert_sms","") for i in incs[:3] if i.get("alert_sms")]
+    smss = [i.get("alert_sms", "") for i in incs[:3] if i.get("alert_sms")]
     if smss:
-        st.markdown('<div class="sec-lbl" style="margin-top:14px"><div class="sec-accent"></div>Latest SMS Alerts</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="sec-lbl" style="margin-top:14px"><div class="sec-accent"></div>Latest SMS Alerts</div>',
+            unsafe_allow_html=True,
+        )
         for s in smss:
-            st.markdown(f'<div class="sms-box" style="margin-bottom:6px;font-size:0.78rem">{s}</div>', unsafe_allow_html=True)
+            st.markdown(
+                f'<div class="sms-box" style="margin-bottom:6px;font-size:0.78rem">{s}</div>',
+                unsafe_allow_html=True,
+            )
 
     if not ok:
-        st.markdown("""
+        st.markdown(
+            """
 <div style="margin-top:12px;background:rgba(255,149,0,.07);
             border:1px solid rgba(255,149,0,.28);border-radius:6px;
             padding:12px 14px;font-family:'Space Grotesk',sans-serif;
@@ -833,16 +1009,22 @@ def render_right():
   Start the backend:<br>
   <code style="background:rgba(255,255,255,.07);padding:2px 7px;border-radius:3px;color:#ffc86e;font-size:0.75rem">uvicorn api.main:app --port 8000</code><br>
   Dashboard works in standalone mode.
-</div>""", unsafe_allow_html=True)
+</div>""",
+            unsafe_allow_html=True,
+        )
 
-    lr  = st.session_state.last_refresh
+    lr = st.session_state.last_refresh
     lrs = datetime.fromtimestamp(lr, tz=timezone.utc).strftime("%H:%M:%S UTC") if lr else "Never"
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div style="margin-top:14px;padding-top:10px;border-top:1px solid rgba(255,255,255,.07);
             font-family:'Space Grotesk',sans-serif;font-size:0.72rem;
             color:rgba(255,255,255,.3);line-height:1.9">
   Last sync: {lrs}<br>ADMS v1.0.0 · Day 24<br>AI outputs require human verification
-</div>""", unsafe_allow_html=True)
+</div>""",
+        unsafe_allow_html=True,
+    )
+
 
 # ─── MAIN ─────────────────────────────────────────────────────────────────────
 def main():
@@ -861,6 +1043,7 @@ def main():
         render_centre()
     with cr:
         render_right()
+
 
 if __name__ == "__main__":
     main()

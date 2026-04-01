@@ -12,13 +12,13 @@ result = agent.run(
 )
 
 print("\n=== TOOL CALLS MADE ===")
-for step in result['steps']:
+for step in result["steps"]:
     print(f"  Tool:  {step['tool']}")
     print(f"  Input: {str(step['input'])[:80]}")
     print()
 
 print("=== FINAL ANSWER ===")
-print(result['answer'])
+print(result["answer"])
 print(f"\nTotal tool calls: {result.get('tool_calls', 0)}")
 print(f"Min 2 tool calls: {'✅' if result.get('tool_calls', 0) >= 2 else '❌'}")
 
@@ -33,4 +33,4 @@ result2 = agent.run(
 print(f"\nTool calls: {result2.get('tool_calls', 0)}")
 print(f"Min 2 tool calls: {'✅' if result2.get('tool_calls', 0) >= 2 else '❌'}")
 print("\n=== FINAL ANSWER ===")
-print(result2['answer'])
+print(result2["answer"])

@@ -29,8 +29,8 @@ storm = WeatherContext(
     wind_direction_deg=90,
     rainfall_1h_mm=28,
     humidity_pct=85,
-    condition='Heavy Thunderstorm',
-    location_name='Chennai'
+    condition="Heavy Thunderstorm",
+    location_name="Chennai",
 )
 prompt = storm.to_prompt_string()
 print(prompt)
@@ -41,10 +41,7 @@ print("  ✅ Wind and rain warnings triggered correctly")
 # Test 4: Low humidity fire scenario
 print("\nTest 4: Low humidity fire scenario")
 fire_weather = WeatherContext(
-    wind_speed_kmh=35,
-    humidity_pct=15,
-    condition='Clear Sky',
-    location_name='Nainital'
+    wind_speed_kmh=35, humidity_pct=15, condition="Clear Sky", location_name="Nainital"
 )
 prompt2 = fire_weather.to_prompt_string()
 print(prompt2)

@@ -1,17 +1,18 @@
 from abc import ABC, abstractmethod
-from datetime import datetime, timezone
-import asyncio
 import json
 import logging
 import time
-from typing import Any
 
 from groq import Groq, AsyncGroq
 from groq import RateLimitError, APIError, APIConnectionError
 
 from config.constants import (
-    GROQ_API_KEY, GROQ_MODEL_FAST as MODEL_FAST,
-    MAX_RETRIES, RETRY_BASE_DELAY, MAX_TOKENS, TEMPERATURE
+    GROQ_API_KEY,
+    GROQ_MODEL_FAST as MODEL_FAST,
+    MAX_RETRIES,
+    RETRY_BASE_DELAY,
+    MAX_TOKENS,
+    TEMPERATURE,
 )
 
 
@@ -21,7 +22,9 @@ def _setup_logger(name: str) -> logging.Logger:
     if not logger.handlers:
         handler = logging.StreamHandler()
         handler.setFormatter(
-            logging.Formatter('{"time":"%(asctime)s","agent":"%(name)s","level":"%(levelname)s","msg":%(message)s}')
+            logging.Formatter(
+                '{"time":"%(asctime)s","agent":"%(name)s","level":"%(levelname)s","msg":%(message)s}'
+            )
         )
         logger.addHandler(handler)
     logger.setLevel(logging.INFO)
@@ -48,14 +51,14 @@ class BaseAgent(ABC):
         temperature: float = TEMPERATURE,
         max_tokens: int = MAX_TOKENS,
     ):
-        self.name         = name
-        self.model        = model
-        self.temperature  = temperature
-        self.max_tokens   = max_tokens
-        self.client       = Groq(api_key=GROQ_API_KEY)
+        self.name = name
+        self.model = model
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.client = Groq(api_key=GROQ_API_KEY)
         self.async_client = AsyncGroq(api_key=GROQ_API_KEY)
-        self.logger       = _setup_logger(name)
-        self._call_count  = 0
+        self.logger = _setup_logger(name)
+        self._call_count = 0
 
     # ─────────────────────────────────────────────────────
     # ABSTRACT INTERFACE — must be implemented by subclasses
@@ -99,10 +102,10 @@ class BaseAgent(ABC):
         messages.append({"role": "user", "content": prompt})
 
         kwargs = {
-            "model":       self.model,
-            "messages":    messages,
+            "model": self.model,
+            "messages": messages,
             "temperature": self.temperature,
-            "max_tokens":  self.max_tokens,
+            "max_tokens": self.max_tokens,
         }
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
@@ -114,16 +117,19 @@ class BaseAgent(ABC):
                 duration = time.time() - start
                 self._call_count += 1
 
-                self.log("llm_call", {
-                    "model":       self.model,
-                    "duration_s":  round(duration, 3),
-                    "tokens_used": response.usage.total_tokens,
-                    "call_number": self._call_count,
-                })
+                self.log(
+                    "llm_call",
+                    {
+                        "model": self.model,
+                        "duration_s": round(duration, 3),
+                        "tokens_used": response.usage.total_tokens,
+                        "call_number": self._call_count,
+                    },
+                )
                 return response.choices[0].message.content
 
-            except RateLimitError as e:
-                wait = RETRY_BASE_DELAY * (2 ** attempt)
+            except RateLimitError:
+                wait = RETRY_BASE_DELAY * (2**attempt)
                 self.log("rate_limit_retry", {"attempt": attempt + 1, "wait_s": wait})
                 time.sleep(wait)
 
@@ -131,7 +137,7 @@ class BaseAgent(ABC):
                 if attempt == MAX_RETRIES - 1:
                     self.log("llm_call_failed", {"error": str(e)}, level="ERROR")
                     raise
-                wait = RETRY_BASE_DELAY * (2 ** attempt)
+                wait = RETRY_BASE_DELAY * (2**attempt)
                 time.sleep(wait)
 
         raise RuntimeError(f"LLM call failed after {MAX_RETRIES} retries")
@@ -149,10 +155,10 @@ class BaseAgent(ABC):
         messages.append({"role": "user", "content": prompt})
 
         kwargs = {
-            "model":       self.model,
-            "messages":    messages,
+            "model": self.model,
+            "messages": messages,
             "temperature": self.temperature,
-            "max_tokens":  self.max_tokens,
+            "max_tokens": self.max_tokens,
         }
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
@@ -175,7 +181,9 @@ class BaseAgent(ABC):
         try:
             return json.loads(text)
         except json.JSONDecodeError as e:
-            self.log("json_parse_error", {"error": str(e), "text_preview": text[:200]}, level="WARNING")
+            self.log(
+                "json_parse_error", {"error": str(e), "text_preview": text[:200]}, level="WARNING"
+            )
             return {}
 
     # ─────────────────────────────────────────────────────

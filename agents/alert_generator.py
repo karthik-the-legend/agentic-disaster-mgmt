@@ -6,9 +6,9 @@ from agents.base import BaseAgent
 
 logger = logging.getLogger(__name__)
 
-SMS_LIMIT    = 160
+SMS_LIMIT = 160
 SOCIAL_LIMIT = 280
-HELPLINE     = "1078"   # India NDMA helpline
+HELPLINE = "1078"  # India NDMA helpline
 
 SYSTEM_PROMPT = """You are an emergency communications officer.
 Generate THREE alert formats for the same incident.
@@ -68,12 +68,16 @@ class AlertGeneratorAgent(BaseAgent):
         resources_summary = self._format_resources(resources)
 
         prompt = USER_TEMPLATE.format(
-            disaster_type=incident.disaster_type.upper()
+            disaster_type=(
+                incident.disaster_type.upper()
                 if isinstance(incident.disaster_type, str)
-                else incident.disaster_type.value.upper(),
-            severity=incident.severity.upper()
+                else incident.disaster_type.value.upper()
+            ),
+            severity=(
+                incident.severity.upper()
                 if isinstance(incident.severity, str)
-                else incident.severity.value.upper(),
+                else incident.severity.value.upper()
+            ),
             location=incident.location,
             timestamp=datetime.now(timezone.utc).strftime("%H:%M"),
             summary=summary.summary if summary else incident.title,
@@ -88,7 +92,7 @@ class AlertGeneratorAgent(BaseAgent):
             self.log("generate_failed", {"error": str(e)}, level="ERROR")
             return self._fallback_alerts(incident)
 
-        sms    = self._enforce_limit(data.get("sms_alert", ""), SMS_LIMIT)
+        sms = self._enforce_limit(data.get("sms_alert", ""), SMS_LIMIT)
         social = self._enforce_limit(data.get("social_alert", ""), SOCIAL_LIMIT)
         report = data.get("official_report", "")
 
@@ -96,11 +100,14 @@ class AlertGeneratorAgent(BaseAgent):
         if classification and classification.needs_human_review:
             report = f"HUMAN REVIEW REQUIRED (low AI confidence)\n\n{report}"
 
-        self.log("alerts_generated", {
-            "incident_id": incident.id,
-            "sms_chars": len(sms),
-            "social_chars": len(social),
-        })
+        self.log(
+            "alerts_generated",
+            {
+                "incident_id": incident.id,
+                "sms_chars": len(sms),
+                "social_chars": len(social),
+            },
+        )
 
         return {
             "alert_sms": sms,
@@ -112,7 +119,7 @@ class AlertGeneratorAgent(BaseAgent):
         """Truncate text to limit — never trust LLM to count correctly."""
         if len(text) <= limit:
             return text
-        truncated = text[:limit - 3]
+        truncated = text[: limit - 3]
         last_space = truncated.rfind(" ")
         if last_space > limit * 0.8:
             truncated = truncated[:last_space]
@@ -122,14 +129,15 @@ class AlertGeneratorAgent(BaseAgent):
         if not resources:
             return "Pending allocation"
         top3 = resources[:3]
-        return ", ".join(
-            f"{r.quantity} {r.resource_type.replace('_', ' ')}"
-            for r in top3
-        )
+        return ", ".join(f"{r.quantity} {r.resource_type.replace('_', ' ')}" for r in top3)
 
     def _fallback_alerts(self, incident: IncidentReport) -> dict:
         """Hardcoded fallback if LLM fails — pipeline must never produce nothing."""
-        dtype = incident.disaster_type if isinstance(incident.disaster_type, str) else incident.disaster_type.value
+        dtype = (
+            incident.disaster_type
+            if isinstance(incident.disaster_type, str)
+            else incident.disaster_type.value
+        )
         sev = incident.severity if isinstance(incident.severity, str) else incident.severity.value
         sms = (
             f"ALERT: {dtype.upper()} {sev.upper()} "

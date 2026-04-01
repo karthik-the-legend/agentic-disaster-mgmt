@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import time
-from datetime import datetime, timezone
 from typing import AsyncIterator
 
 from tools.weather_fetcher import WeatherFetcher
@@ -43,9 +42,9 @@ class CoordinatorAgent(BaseAgent):
         super().__init__(name="coordinator")
         self.summarizer = SummarizerAgent()
         self.classifier = ClassifierAgent()
-        self.allocator  = AllocatorAgent()
-        self.alert_gen  = AlertGeneratorAgent()
-        self.store      = IncidentStore()
+        self.allocator = AllocatorAgent()
+        self.alert_gen = AlertGeneratorAgent()
+        self.store = IncidentStore()
         self.weather_fetcher = WeatherFetcher()
 
     def run(self, input_data: dict) -> dict:
@@ -62,7 +61,9 @@ class CoordinatorAgent(BaseAgent):
         Returns complete AlertPackage or None on total failure.
         """
         start_time = time.time()
-        self.log("pipeline_start", {"incident_id": incident.id, "type": str(incident.disaster_type)})
+        self.log(
+            "pipeline_start", {"incident_id": incident.id, "type": str(incident.disaster_type)}
+        )
 
         pkg = AlertPackage(incident_id=incident.id, incident=incident)
 
@@ -92,12 +93,8 @@ class CoordinatorAgent(BaseAgent):
 
         # Step 3: PARALLEL — Summarize + Classify
         try:
-            summary_task = asyncio.create_task(
-                self.summarizer.summarize_async(incident)
-            )
-            classify_task = asyncio.create_task(
-                self.classifier.classify_async(incident)
-            )
+            summary_task = asyncio.create_task(self.summarizer.summarize_async(incident))
+            classify_task = asyncio.create_task(self.classifier.classify_async(incident))
             summary, classification = await asyncio.gather(
                 summary_task, classify_task, return_exceptions=True
             )
@@ -116,7 +113,9 @@ class CoordinatorAgent(BaseAgent):
 
         # Step 4: Allocate resources
         try:
-            alloc_result = self.allocator.allocate(incident, summary, classification, weather_context=weather_context)
+            alloc_result = self.allocator.allocate(
+                incident, summary, classification, weather_context=weather_context
+            )
             pkg.resources = alloc_result.get("resources", [])
             pkg.affected_radius_km = alloc_result.get("affected_radius_km", 10.0)
         except Exception as e:
@@ -130,22 +129,24 @@ class CoordinatorAgent(BaseAgent):
             if weather:
                 weather_ctx = weather.to_prompt_string()
                 alloc_with_weather = self.allocator.allocate(
-                    incident, summary, classification,
-                    weather_context=weather_ctx
+                    incident, summary, classification, weather_context=weather_ctx
                 )
                 pkg.resources = alloc_with_weather.get("resources", pkg.resources)
-                pkg.affected_radius_km = alloc_with_weather.get("affected_radius_km", pkg.affected_radius_km)
+                pkg.affected_radius_km = alloc_with_weather.get(
+                    "affected_radius_km", pkg.affected_radius_km
+                )
 
             if incident.lat and incident.lon:
                 nearby_resources = find_nearest_resources(
-                    incident.lat, incident.lon,
+                    incident.lat,
+                    incident.lon,
                     radius_km=pkg.affected_radius_km + 20,
-                    resource_type="all", max_results=5
+                    resource_type="all",
+                    max_results=5,
                 )
-            self.log("resources_found", {
-                "incident_id": incident.id,
-                "resources": len(nearby_resources)
-            })
+            self.log(
+                "resources_found", {"incident_id": incident.id, "resources": len(nearby_resources)}
+            )
         except Exception as e:
             self.log("geo_step_failed", {"error": str(e)}, level="WARNING")
 
@@ -157,20 +158,17 @@ class CoordinatorAgent(BaseAgent):
             pkg.map_html = generate_incident_map(
                 incident, zone_geojson, nearby_resources, zone_radius
             )
-            self.log("map_generated", {
-                "incident_id": incident.id,
-                "map_size_chars": len(pkg.map_html)
-            })
+            self.log(
+                "map_generated", {"incident_id": incident.id, "map_size_chars": len(pkg.map_html)}
+            )
         except Exception as e:
             self.log("map_generation_failed", {"error": str(e)}, level="ERROR")
 
         # Step 5: Generate alerts
         try:
-            alerts = self.alert_gen.generate(
-                incident, summary, classification, pkg.resources
-            )
-            pkg.alert_sms      = alerts.get("alert_sms", "")
-            pkg.alert_social   = alerts.get("alert_social", "")
+            alerts = self.alert_gen.generate(incident, summary, classification, pkg.resources)
+            pkg.alert_sms = alerts.get("alert_sms", "")
+            pkg.alert_social = alerts.get("alert_social", "")
             pkg.alert_official = alerts.get("alert_official", "")
         except Exception as e:
             self.log("alert_gen_failed", {"error": str(e)}, level="ERROR")
@@ -185,11 +183,14 @@ class CoordinatorAgent(BaseAgent):
             self.log("store_failed", {"error": str(e)}, level="WARNING")
 
         pkg.pipeline_duration_seconds = round(time.time() - start_time, 2)
-        self.log("pipeline_complete", {
-            "incident_id": incident.id,
-            "duration_s": pkg.pipeline_duration_seconds,
-            "sms_len": len(pkg.alert_sms),
-        })
+        self.log(
+            "pipeline_complete",
+            {
+                "incident_id": incident.id,
+                "duration_s": pkg.pipeline_duration_seconds,
+                "sms_len": len(pkg.alert_sms),
+            },
+        )
         return pkg
 
     async def process_batch(self, incidents: list[IncidentReport]) -> list[AlertPackage]:
@@ -201,14 +202,18 @@ class CoordinatorAgent(BaseAgent):
                 if pkg:
                     results.append(pkg)
             except Exception as e:
-                self.log("batch_incident_failed",
-                         {"incident_id": incident.id, "error": str(e)}, level="ERROR")
+                self.log(
+                    "batch_incident_failed",
+                    {"incident_id": incident.id, "error": str(e)},
+                    level="ERROR",
+                )
                 continue
         return results
 
     async def stream(self) -> AsyncIterator[AlertPackage]:
         """Stream processed incidents for the WebSocket live feed (Phase 5)."""
         from tools.source_aggregator import SourceAggregator
+
         agg = SourceAggregator()
         incidents = agg.poll()
         for incident in incidents:

@@ -2,7 +2,7 @@ from datetime import datetime, timezone, timedelta
 import logging
 import requests
 
-from config.constants import USGS_API_URL, USGS_SEVERITY_MAP, Severity, DisasterType
+from config.constants import USGS_SEVERITY_MAP, Severity, DisasterType
 from config.schemas import IncidentReport
 
 logger = logging.getLogger(__name__)
@@ -35,16 +35,16 @@ class USGSFetcher:
         Returns:
             List of IncidentReport objects, severity auto-mapped from magnitude.
         """
-        start_time = (
-            datetime.now(timezone.utc) - timedelta(hours=hours_back)
-        ).strftime("%Y-%m-%dT%H:%M:%S")
+        start_time = (datetime.now(timezone.utc) - timedelta(hours=hours_back)).strftime(
+            "%Y-%m-%dT%H:%M:%S"
+        )
 
         params = {
-            "format":       "geojson",
+            "format": "geojson",
             "minmagnitude": min_magnitude,
-            "starttime":    start_time,
-            "orderby":      "magnitude",
-            "limit":        limit,
+            "starttime": start_time,
+            "orderby": "magnitude",
+            "limit": limit,
         }
 
         try:
@@ -80,10 +80,7 @@ class USGSFetcher:
             severity = self._magnitude_to_severity(mag)
 
             tsunami_risk = bool(props.get("tsunami", 0))
-            disaster_type = (
-                DisasterType.TSUNAMI if tsunami_risk
-                else DisasterType.EARTHQUAKE
-            )
+            disaster_type = DisasterType.TSUNAMI if tsunami_risk else DisasterType.EARTHQUAKE
 
             return IncidentReport(
                 id=f"usgs-{feature['id']}",

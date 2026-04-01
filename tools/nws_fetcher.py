@@ -11,21 +11,21 @@ logger = logging.getLogger(__name__)
 
 # NWS alert type -> DisasterType mapping
 NWS_TYPE_MAP = {
-    "flood warning":        DisasterType.FLOOD,
-    "flood watch":          DisasterType.FLOOD,
-    "flash flood warning":  DisasterType.FLOOD,
-    "tornado warning":      DisasterType.CYCLONE,
-    "hurricane warning":    DisasterType.CYCLONE,
-    "typhoon warning":      DisasterType.CYCLONE,
-    "fire weather watch":   DisasterType.FIRE,
-    "red flag warning":     DisasterType.FIRE,
-    "tsunami warning":      DisasterType.TSUNAMI,
+    "flood warning": DisasterType.FLOOD,
+    "flood watch": DisasterType.FLOOD,
+    "flash flood warning": DisasterType.FLOOD,
+    "tornado warning": DisasterType.CYCLONE,
+    "hurricane warning": DisasterType.CYCLONE,
+    "typhoon warning": DisasterType.CYCLONE,
+    "fire weather watch": DisasterType.FIRE,
+    "red flag warning": DisasterType.FIRE,
+    "tsunami warning": DisasterType.TSUNAMI,
 }
 
 NWS_SEVERITY_MAP = {
-    "warning":   Severity.HIGH,
-    "watch":     Severity.MEDIUM,
-    "advisory":  Severity.LOW,
+    "warning": Severity.HIGH,
+    "watch": Severity.MEDIUM,
+    "advisory": Severity.LOW,
     "statement": Severity.LOW,
 }
 
