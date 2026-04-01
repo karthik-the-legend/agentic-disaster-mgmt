@@ -332,7 +332,7 @@ def _get(path, timeout=5):
         r = requests.get(f"{API_BASE}{path}", timeout=timeout)
         r.raise_for_status()
         return r.json()
-    except:
+    except Exception:
         return None
 
 
@@ -341,7 +341,7 @@ def _post(path, body, timeout=60):
         r = requests.post(f"{API_BASE}{path}", json=body, timeout=timeout)
         r.raise_for_status()
         return r.json()
-    except:
+    except Exception:
         return None
 
 
@@ -377,7 +377,7 @@ def _map_html(iid):
         h = generate_incident_map(incident, zone, res, radius)
         pkg["map_html"] = h
         return h
-    except:
+    except Exception:
         return ""
 
 
@@ -624,7 +624,6 @@ def render_left():
             sel = st.session_state.selected_id == iid
             sc = SEV_COLOR.get(sev, "#888")
             sbg = SEV_BG.get(sev, "transparent")
-            sbr = SEV_BORDER.get(sev, "rgba(255,255,255,.1)")
             ti = TYPE_ICON.get(dtype, "⚠️")
             sel_style = (
                 "box-shadow:0 0 0 2px rgba(59,130,246,.4);background:#111827;" if sel else ""
