@@ -3,7 +3,11 @@ import logging
 import time
 from datetime import datetime, timezone
 from typing import AsyncIterator
+
 from tools.weather_fetcher import WeatherFetcher
+from tools.zone_mapper import zone_from_incident
+from tools.resource_finder import find_nearest_resources
+from tools.map_generator import generate_incident_map
 
 from config.schemas import IncidentReport, AlertPackage
 from agents.base import BaseAgent
@@ -42,6 +46,7 @@ class CoordinatorAgent(BaseAgent):
         self.allocator  = AllocatorAgent()
         self.alert_gen  = AlertGeneratorAgent()
         self.store      = IncidentStore()
+        self.weather_fetcher = WeatherFetcher()
 
     def run(self, input_data: dict) -> dict:
         """Sync wrapper — runs the async pipeline in a new event loop."""
@@ -75,7 +80,7 @@ class CoordinatorAgent(BaseAgent):
             if weather:
                 weather_context = weather.to_prompt_string()
         except Exception as e:
-    self.log("weather_fetch_failed", {"error": str(e)}, level="WARNING")
+            self.log("weather_fetch_failed", {"error": str(e)}, level="WARNING")
 
         # Step 2: Load disaster plugin
         try:
@@ -116,6 +121,48 @@ class CoordinatorAgent(BaseAgent):
             pkg.affected_radius_km = alloc_result.get("affected_radius_km", 10.0)
         except Exception as e:
             self.log("allocator_failed", {"error": str(e)}, level="ERROR")
+
+        # Step 4b: Weather + Nearest Resources
+        weather_ctx = "Weather data not available"
+        nearby_resources = []
+        try:
+            weather = self.weather_fetcher.fetch_for_incident(incident)
+            if weather:
+                weather_ctx = weather.to_prompt_string()
+                alloc_with_weather = self.allocator.allocate(
+                    incident, summary, classification,
+                    weather_context=weather_ctx
+                )
+                pkg.resources = alloc_with_weather.get("resources", pkg.resources)
+                pkg.affected_radius_km = alloc_with_weather.get("affected_radius_km", pkg.affected_radius_km)
+
+            if incident.lat and incident.lon:
+                nearby_resources = find_nearest_resources(
+                    incident.lat, incident.lon,
+                    radius_km=pkg.affected_radius_km + 20,
+                    resource_type="all", max_results=5
+                )
+            self.log("resources_found", {
+                "incident_id": incident.id,
+                "resources": len(nearby_resources)
+            })
+        except Exception as e:
+            self.log("geo_step_failed", {"error": str(e)}, level="WARNING")
+
+        # Step 4c: Create Zone + Generate Map
+        try:
+            zone_geojson, zone_radius = zone_from_incident(incident)
+            pkg.impact_zone_geojson = zone_geojson
+            pkg.affected_radius_km = zone_radius
+            pkg.map_html = generate_incident_map(
+                incident, zone_geojson, nearby_resources, zone_radius
+            )
+            self.log("map_generated", {
+                "incident_id": incident.id,
+                "map_size_chars": len(pkg.map_html)
+            })
+        except Exception as e:
+            self.log("map_generation_failed", {"error": str(e)}, level="ERROR")
 
         # Step 5: Generate alerts
         try:

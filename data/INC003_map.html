@@ -1,0 +1,410 @@
+<div style="width:100%;"><div style="position:relative;width:100%;height:0;padding-bottom:60%;"><span style="color:#565656">Make this Notebook Trusted to load map: File -> Trust Notebook</span><iframe srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;head&gt;
+    
+    &lt;meta http-equiv=&quot;content-type&quot; content=&quot;text/html; charset=UTF-8&quot; /&gt;
+    &lt;script src=&quot;https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js&quot;&gt;&lt;/script&gt;
+    &lt;script src=&quot;https://code.jquery.com/jquery-3.7.1.min.js&quot;&gt;&lt;/script&gt;
+    &lt;script src=&quot;https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js&quot;&gt;&lt;/script&gt;
+    &lt;script src=&quot;https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js&quot;&gt;&lt;/script&gt;
+    &lt;link rel=&quot;stylesheet&quot; href=&quot;https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css&quot;/&gt;
+    &lt;link rel=&quot;stylesheet&quot; href=&quot;https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css&quot;/&gt;
+    &lt;link rel=&quot;stylesheet&quot; href=&quot;https://netdna.bootstrapcdn.com/bootstrap/3.0.0/css/bootstrap-glyphicons.css&quot;/&gt;
+    &lt;link rel=&quot;stylesheet&quot; href=&quot;https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.2.0/css/all.min.css&quot;/&gt;
+    &lt;link rel=&quot;stylesheet&quot; href=&quot;https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css&quot;/&gt;
+    &lt;link rel=&quot;stylesheet&quot; href=&quot;https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css&quot;/&gt;
+    
+            &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no&quot; /&gt;
+            &lt;style&gt;
+                #map_16cdb0bfbab48b44ef25e99a7b39b504 {
+                    position: relative;
+                    width: 100.0%;
+                    height: 100.0%;
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+                .leaflet-container { font-size: 1rem; }
+            &lt;/style&gt;
+
+            &lt;style&gt;html, body {
+                width: 100%;
+                height: 100%;
+                margin: 0;
+                padding: 0;
+            }
+            &lt;/style&gt;
+
+            &lt;style&gt;#map {
+                position:absolute;
+                top:0;
+                bottom:0;
+                right:0;
+                left:0;
+                }
+            &lt;/style&gt;
+
+            &lt;script&gt;
+                L_NO_TOUCH = false;
+                L_DISABLE_3D = false;
+            &lt;/script&gt;
+
+        
+    &lt;script src=&quot;https://cdnjs.cloudflare.com/ajax/libs/leaflet-minimap/3.6.1/Control.MiniMap.js&quot;&gt;&lt;/script&gt;
+    &lt;link rel=&quot;stylesheet&quot; href=&quot;https://cdnjs.cloudflare.com/ajax/libs/leaflet-minimap/3.6.1/Control.MiniMap.css&quot;/&gt;
+    &lt;script src=&quot;https://cdn.jsdelivr.net/npm/leaflet.fullscreen@3.0.0/Control.FullScreen.min.js&quot;&gt;&lt;/script&gt;
+    &lt;link rel=&quot;stylesheet&quot; href=&quot;https://cdn.jsdelivr.net/npm/leaflet.fullscreen@3.0.0/Control.FullScreen.css&quot;/&gt;
+&lt;/head&gt;
+&lt;body&gt;
+    
+    
+    &lt;div style=&quot;position:fixed;bottom:30px;right:10px;z-index:1000;background:rgba(0,0,0,0.8);
+                color:white;padding:12px 16px;border-radius:4px;font-family:monospace;font-size:11px&quot;&gt;
+      &lt;div style=&quot;margin-bottom:6px;font-weight:bold&quot;&gt;ADMS Live Map&lt;/div&gt;
+      &lt;div&gt;ID: INC003&lt;/div&gt;
+      &lt;div&gt;Severity: HIGH&lt;/div&gt;
+      &lt;div&gt;Zone: 8km radius&lt;/div&gt;
+      &lt;div&gt;Hospitals: 5 nearby&lt;/div&gt;
+      &lt;div&gt;NDRF: 0 nearby&lt;/div&gt;
+      &lt;hr style=&quot;border-color:#444;margin:6px 0&quot;&gt;
+      &lt;div style=&quot;color:#888&quot;&gt;AI-generated. Verify before deployment.&lt;/div&gt;
+      &lt;div style=&quot;color:#555&quot;&gt;Generated: 13:47 UTC&lt;/div&gt;
+    &lt;/div&gt;
+    
+            &lt;div class=&quot;folium-map&quot; id=&quot;map_16cdb0bfbab48b44ef25e99a7b39b504&quot; &gt;&lt;/div&gt;
+        
+&lt;/body&gt;
+&lt;script&gt;
+    
+    
+            var map_16cdb0bfbab48b44ef25e99a7b39b504 = L.map(
+                &quot;map_16cdb0bfbab48b44ef25e99a7b39b504&quot;,
+                {
+                    center: [29.3803, 79.4636],
+                    crs: L.CRS.EPSG3857,
+                    ...{
+  &quot;zoom&quot;: 10,
+  &quot;zoomControl&quot;: true,
+  &quot;preferCanvas&quot;: false,
+}
+
+                }
+            );
+
+            
+
+        
+    
+            var tile_layer_57f4c8d70e15a28ba5129a510d2ce752 = L.tileLayer(
+                &quot;https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png&quot;,
+                {
+  &quot;minZoom&quot;: 0,
+  &quot;maxZoom&quot;: 18,
+  &quot;maxNativeZoom&quot;: 18,
+  &quot;noWrap&quot;: false,
+  &quot;attribution&quot;: &quot;\u00a9 OpenStreetMap \u00a9 CartoDB&quot;,
+  &quot;subdomains&quot;: &quot;abc&quot;,
+  &quot;detectRetina&quot;: false,
+  &quot;tms&quot;: false,
+  &quot;opacity&quot;: 1,
+}
+
+            );
+        
+    
+            tile_layer_57f4c8d70e15a28ba5129a510d2ce752.addTo(map_16cdb0bfbab48b44ef25e99a7b39b504);
+        
+    
+        function geo_json_8035829c00732dcf14a0d45031698d99_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {&quot;color&quot;: &quot;#ff7700&quot;, &quot;dashArray&quot;: &quot;5 5&quot;, &quot;fillColor&quot;: &quot;#ff7700&quot;, &quot;fillOpacity&quot;: 0.15, &quot;weight&quot;: 2};
+            }
+        }
+
+        function geo_json_8035829c00732dcf14a0d45031698d99_onEachFeature(feature, layer) {
+
+            layer.on({
+            });
+        };
+        var geo_json_8035829c00732dcf14a0d45031698d99 = L.geoJson(null, {
+                onEachFeature: geo_json_8035829c00732dcf14a0d45031698d99_onEachFeature,
+            
+                style: geo_json_8035829c00732dcf14a0d45031698d99_styler,
+            ...{
+}
+        });
+
+        function geo_json_8035829c00732dcf14a0d45031698d99_add (data) {
+            geo_json_8035829c00732dcf14a0d45031698d99
+                .addData(data);
+        }
+            geo_json_8035829c00732dcf14a0d45031698d99_add({&quot;features&quot;: [{&quot;geometry&quot;: {&quot;coordinates&quot;: [[[79.54600616016202, 29.38027453617571], [79.54560368095142, 29.373200416571827], [79.54441162660554, 29.36619489923509], [79.54244163409234, 29.359325430397135], [79.53971281990222, 29.352658133283366], [79.5362515904148, 29.346257172605302], [79.53209138275582, 29.34018413835382], [79.52727233882368, 29.33449745476059], [79.52184091577492, 29.32925182003859], [79.51584943682977, 29.324497682205124], [79.50935558679078, 29.320280755936192], [79.50242185715271, 29.31664158500174], [79.49511494612241, 29.31361515439311], [79.48750511925404, 29.31123055577964], [79.47966553674354, 29.3095107094254], [79.47167155370751, 29.308472145164863], [79.4636, 29.308124844481956], [79.4555284462925, 29.308472145164863], [79.44753446325647, 29.3095107094254], [79.43969488074598, 29.31123055577964], [79.4320850538776, 29.31361515439311], [79.42477814284729, 29.31664158500174], [79.41784441320924, 29.320280755936192], [79.41135056317023, 29.324497682205124], [79.4053590842251, 29.32925182003859], [79.39992766117633, 29.33449745476059], [79.39510861724419, 29.34018413835382], [79.39094840958519, 29.346257172605302], [79.38748718009779, 29.352658133283366], [79.38475836590767, 29.359325430397135], [79.38278837339446, 29.36619489923509], [79.38159631904858, 29.37320041657182], [79.38119383983799, 29.38027453617571], [79.38158497512221, 29.387349137547513], [79.38276612148083, 29.39435608167405], [79.3847260611323, 29.40122786749323], [79.38744606391116, 29.407898282739776], [79.39090006205505, 29.414303042874582], [79.39505489633505, 29.420380411896254], [79.39987063134964, 29.426071798990773], [79.40530093710346, 29.431322325192536], [79.41129353331493, 29.436081354507476], [79.41779069224725, 29.44030298428261], [79.42472979524806, 29.44394648999466], [79.4320439376162, 29.446976720068722], [79.43966257590152, 29.449364436823657], [79.44751221128993, 29.451086600166523], [79.45551710233752, 29.452126591221774], [79.4636, 29.45247437367435], [79.47168289766249, 29.452126591221774], [79.47968778871007, 29.451086600166523], [79.48753742409848, 29.449364436823657], [79.4951560623838, 29.446976720068722], [79.50247020475194, 29.44394648999466], [79.50940930775276, 29.440302984282617], [79.51590646668508, 29.436081354507476], [79.52189906289654, 29.431322325192543], [79.52732936865037, 29.426071798990773], [79.53214510366493, 29.420380411896254], [79.53629993794495, 29.414303042874582], [79.53975393608884, 29.407898282739776], [79.54247393886772, 29.401227867493226], [79.54443387851919, 29.39435608167405], [79.5456150248778, 29.387349137547513], [79.54600616016202, 29.38027453617571]]], &quot;type&quot;: &quot;Polygon&quot;}, &quot;id&quot;: &quot;0&quot;, &quot;type&quot;: &quot;Feature&quot;}], &quot;type&quot;: &quot;FeatureCollection&quot;});
+
+        
+    
+            geo_json_8035829c00732dcf14a0d45031698d99.bindTooltip(
+                `&lt;div&gt;
+                     Impact Zone: 8km radius
+                 &lt;/div&gt;`,
+                {
+  &quot;sticky&quot;: true,
+}
+            );
+        
+    
+            geo_json_8035829c00732dcf14a0d45031698d99.addTo(map_16cdb0bfbab48b44ef25e99a7b39b504);
+        
+    
+            var circle_marker_ab788e8c91bb47b32fce8d171f51e81a = L.circleMarker(
+                [29.3803, 79.4636],
+                {&quot;bubblingMouseEvents&quot;: true, &quot;color&quot;: &quot;#ff7700&quot;, &quot;dashArray&quot;: null, &quot;dashOffset&quot;: null, &quot;fill&quot;: true, &quot;fillColor&quot;: &quot;#ff7700&quot;, &quot;fillOpacity&quot;: 0.9, &quot;fillRule&quot;: &quot;evenodd&quot;, &quot;lineCap&quot;: &quot;round&quot;, &quot;lineJoin&quot;: &quot;round&quot;, &quot;opacity&quot;: 1.0, &quot;radius&quot;: 12, &quot;stroke&quot;: true, &quot;weight&quot;: 3}
+            ).addTo(map_16cdb0bfbab48b44ef25e99a7b39b504);
+        
+    
+        var popup_e3634b18e19ae0d65292e8573d147ec5 = L.popup({
+  &quot;maxWidth&quot;: 320,
+});
+
+        
+            
+                var html_7ce2110895ff313752c7c097872a5d0d = $(`&lt;div id=&quot;html_7ce2110895ff313752c7c097872a5d0d&quot; style=&quot;width: 100.0%; height: 100.0%;&quot;&gt;     &lt;div style=&quot;font-family:monospace;font-size:12px;min-width:280px&quot;&gt;       &lt;div style=&quot;background:#ff7700;color:white;padding:6px 10px;border-radius:3px 3px 0 0;font-weight:bold&quot;&gt;         ALERT: HIGH -- FIRE       &lt;/div&gt;       &lt;div style=&quot;padding:10px;background:#fff;border:1px solid #ff7700&quot;&gt;         &lt;b&gt;Forest fire spreads across 200 hectares in Uttarakhand&lt;/b&gt;&lt;br&gt;         &lt;span style=&quot;color:#666&quot;&gt;         Location: Nainital, Uttarakhand, India&lt;br&gt;         Time: 08 May 2024 14:00 UTC&lt;br&gt;         ID: INC003&lt;br&gt;         Source: mock&lt;/span&gt;       &lt;/div&gt;     &lt;/div&gt;&lt;/div&gt;`)[0];
+                popup_e3634b18e19ae0d65292e8573d147ec5.setContent(html_7ce2110895ff313752c7c097872a5d0d);
+            
+        
+
+        circle_marker_ab788e8c91bb47b32fce8d171f51e81a.bindPopup(popup_e3634b18e19ae0d65292e8573d147ec5)
+        ;
+
+        
+    
+    
+            circle_marker_ab788e8c91bb47b32fce8d171f51e81a.bindTooltip(
+                `&lt;div&gt;
+                     INCIDENT: Forest fire spreads across 200 hectares in Uttarak
+                 &lt;/div&gt;`,
+                {
+  &quot;sticky&quot;: true,
+}
+            );
+        
+    
+            var circle_marker_4c80591da55e59cd9e33d9f75d414baa = L.circleMarker(
+                [29.3811, 79.4663],
+                {&quot;bubblingMouseEvents&quot;: true, &quot;color&quot;: &quot;#1e90ff&quot;, &quot;dashArray&quot;: null, &quot;dashOffset&quot;: null, &quot;fill&quot;: true, &quot;fillColor&quot;: &quot;#1e90ff&quot;, &quot;fillOpacity&quot;: 0.8, &quot;fillRule&quot;: &quot;evenodd&quot;, &quot;lineCap&quot;: &quot;round&quot;, &quot;lineJoin&quot;: &quot;round&quot;, &quot;opacity&quot;: 1.0, &quot;radius&quot;: 7, &quot;stroke&quot;: true, &quot;weight&quot;: 3}
+            ).addTo(map_16cdb0bfbab48b44ef25e99a7b39b504);
+        
+    
+        var popup_d9b6756aef3cc20df4cd88761f91d116 = L.popup({
+  &quot;maxWidth&quot;: 250,
+});
+
+        
+            
+                var html_11e1aef550e6d87bc8306b534d704bb4 = $(`&lt;div id=&quot;html_11e1aef550e6d87bc8306b534d704bb4&quot; style=&quot;width: 100.0%; height: 100.0%;&quot;&gt;     &lt;div style=&quot;font-family:monospace;font-size:12px&quot;&gt;       &lt;b&gt;Hospital: Amakona Hospital&lt;/b&gt;&lt;br&gt;       &lt;span style=&quot;color:#444&quot;&gt;         Distance: &lt;b&gt;0.3 km&lt;/b&gt;&lt;br&gt;         ETA: ~0 min (avg 40km/h)&lt;br&gt;         Type: Hospital       &lt;/span&gt;     &lt;/div&gt;&lt;/div&gt;`)[0];
+                popup_d9b6756aef3cc20df4cd88761f91d116.setContent(html_11e1aef550e6d87bc8306b534d704bb4);
+            
+        
+
+        circle_marker_4c80591da55e59cd9e33d9f75d414baa.bindPopup(popup_d9b6756aef3cc20df4cd88761f91d116)
+        ;
+
+        
+    
+    
+            circle_marker_4c80591da55e59cd9e33d9f75d414baa.bindTooltip(
+                `&lt;div&gt;
+                     Hospital: Amakona Hospital (0.3km)
+                 &lt;/div&gt;`,
+                {
+  &quot;sticky&quot;: true,
+}
+            );
+        
+    
+            var circle_marker_275b53ed8b48a1d45996628163404e60 = L.circleMarker(
+                [29.3821, 79.4661],
+                {&quot;bubblingMouseEvents&quot;: true, &quot;color&quot;: &quot;#1e90ff&quot;, &quot;dashArray&quot;: null, &quot;dashOffset&quot;: null, &quot;fill&quot;: true, &quot;fillColor&quot;: &quot;#1e90ff&quot;, &quot;fillOpacity&quot;: 0.8, &quot;fillRule&quot;: &quot;evenodd&quot;, &quot;lineCap&quot;: &quot;round&quot;, &quot;lineJoin&quot;: &quot;round&quot;, &quot;opacity&quot;: 1.0, &quot;radius&quot;: 7, &quot;stroke&quot;: true, &quot;weight&quot;: 3}
+            ).addTo(map_16cdb0bfbab48b44ef25e99a7b39b504);
+        
+    
+        var popup_376a09093ec4e6e9b38c7aa84ae34b5a = L.popup({
+  &quot;maxWidth&quot;: 250,
+});
+
+        
+            
+                var html_63b87b2d1dcd78ee98e57a70531c1bde = $(`&lt;div id=&quot;html_63b87b2d1dcd78ee98e57a70531c1bde&quot; style=&quot;width: 100.0%; height: 100.0%;&quot;&gt;     &lt;div style=&quot;font-family:monospace;font-size:12px&quot;&gt;       &lt;b&gt;Hospital: Ramsay Hospital&lt;/b&gt;&lt;br&gt;       &lt;span style=&quot;color:#444&quot;&gt;         Distance: &lt;b&gt;0.3 km&lt;/b&gt;&lt;br&gt;         ETA: ~0 min (avg 40km/h)&lt;br&gt;         Type: Hospital       &lt;/span&gt;     &lt;/div&gt;&lt;/div&gt;`)[0];
+                popup_376a09093ec4e6e9b38c7aa84ae34b5a.setContent(html_63b87b2d1dcd78ee98e57a70531c1bde);
+            
+        
+
+        circle_marker_275b53ed8b48a1d45996628163404e60.bindPopup(popup_376a09093ec4e6e9b38c7aa84ae34b5a)
+        ;
+
+        
+    
+    
+            circle_marker_275b53ed8b48a1d45996628163404e60.bindTooltip(
+                `&lt;div&gt;
+                     Hospital: Ramsay Hospital (0.3km)
+                 &lt;/div&gt;`,
+                {
+  &quot;sticky&quot;: true,
+}
+            );
+        
+    
+            var circle_marker_444f8ae542bc21dc34ea5e3258b91a85 = L.circleMarker(
+                [29.3905, 79.4576],
+                {&quot;bubblingMouseEvents&quot;: true, &quot;color&quot;: &quot;#1e90ff&quot;, &quot;dashArray&quot;: null, &quot;dashOffset&quot;: null, &quot;fill&quot;: true, &quot;fillColor&quot;: &quot;#1e90ff&quot;, &quot;fillOpacity&quot;: 0.8, &quot;fillRule&quot;: &quot;evenodd&quot;, &quot;lineCap&quot;: &quot;round&quot;, &quot;lineJoin&quot;: &quot;round&quot;, &quot;opacity&quot;: 1.0, &quot;radius&quot;: 7, &quot;stroke&quot;: true, &quot;weight&quot;: 3}
+            ).addTo(map_16cdb0bfbab48b44ef25e99a7b39b504);
+        
+    
+        var popup_1d4018e35478a27d22dcf20778f314a3 = L.popup({
+  &quot;maxWidth&quot;: 250,
+});
+
+        
+            
+                var html_df5f3f764ef7cd19858adad59880188b = $(`&lt;div id=&quot;html_df5f3f764ef7cd19858adad59880188b&quot; style=&quot;width: 100.0%; height: 100.0%;&quot;&gt;     &lt;div style=&quot;font-family:monospace;font-size:12px&quot;&gt;       &lt;b&gt;Hospital: Sitapur Hospital&lt;/b&gt;&lt;br&gt;       &lt;span style=&quot;color:#444&quot;&gt;         Distance: &lt;b&gt;1.3 km&lt;/b&gt;&lt;br&gt;         ETA: ~2 min (avg 40km/h)&lt;br&gt;         Type: Hospital       &lt;/span&gt;     &lt;/div&gt;&lt;/div&gt;`)[0];
+                popup_1d4018e35478a27d22dcf20778f314a3.setContent(html_df5f3f764ef7cd19858adad59880188b);
+            
+        
+
+        circle_marker_444f8ae542bc21dc34ea5e3258b91a85.bindPopup(popup_1d4018e35478a27d22dcf20778f314a3)
+        ;
+
+        
+    
+    
+            circle_marker_444f8ae542bc21dc34ea5e3258b91a85.bindTooltip(
+                `&lt;div&gt;
+                     Hospital: Sitapur Hospital (1.3km)
+                 &lt;/div&gt;`,
+                {
+  &quot;sticky&quot;: true,
+}
+            );
+        
+    
+            var circle_marker_707687e973284d9420631afb9c249ecf = L.circleMarker(
+                [29.2471, 79.4521],
+                {&quot;bubblingMouseEvents&quot;: true, &quot;color&quot;: &quot;#1e90ff&quot;, &quot;dashArray&quot;: null, &quot;dashOffset&quot;: null, &quot;fill&quot;: true, &quot;fillColor&quot;: &quot;#1e90ff&quot;, &quot;fillOpacity&quot;: 0.8, &quot;fillRule&quot;: &quot;evenodd&quot;, &quot;lineCap&quot;: &quot;round&quot;, &quot;lineJoin&quot;: &quot;round&quot;, &quot;opacity&quot;: 1.0, &quot;radius&quot;: 7, &quot;stroke&quot;: true, &quot;weight&quot;: 3}
+            ).addTo(map_16cdb0bfbab48b44ef25e99a7b39b504);
+        
+    
+        var popup_4b1c76b74f7be116844c1f8f30eaa554 = L.popup({
+  &quot;maxWidth&quot;: 250,
+});
+
+        
+            
+                var html_3b6838cbf2561061cafe3a9bf2355630 = $(`&lt;div id=&quot;html_3b6838cbf2561061cafe3a9bf2355630&quot; style=&quot;width: 100.0%; height: 100.0%;&quot;&gt;     &lt;div style=&quot;font-family:monospace;font-size:12px&quot;&gt;       &lt;b&gt;Hospital: Government Ayurvedic Hospital&lt;/b&gt;&lt;br&gt;       &lt;span style=&quot;color:#444&quot;&gt;         Distance: &lt;b&gt;14.8 km&lt;/b&gt;&lt;br&gt;         ETA: ~22 min (avg 40km/h)&lt;br&gt;         Type: Hospital       &lt;/span&gt;     &lt;/div&gt;&lt;/div&gt;`)[0];
+                popup_4b1c76b74f7be116844c1f8f30eaa554.setContent(html_3b6838cbf2561061cafe3a9bf2355630);
+            
+        
+
+        circle_marker_707687e973284d9420631afb9c249ecf.bindPopup(popup_4b1c76b74f7be116844c1f8f30eaa554)
+        ;
+
+        
+    
+    
+            circle_marker_707687e973284d9420631afb9c249ecf.bindTooltip(
+                `&lt;div&gt;
+                     Hospital: Government Ayurvedic Hospital (14.8km)
+                 &lt;/div&gt;`,
+                {
+  &quot;sticky&quot;: true,
+}
+            );
+        
+    
+            var circle_marker_522e23a473b11254dafc2ed9c1df9dab = L.circleMarker(
+                [29.2601, 79.554],
+                {&quot;bubblingMouseEvents&quot;: true, &quot;color&quot;: &quot;#1e90ff&quot;, &quot;dashArray&quot;: null, &quot;dashOffset&quot;: null, &quot;fill&quot;: true, &quot;fillColor&quot;: &quot;#1e90ff&quot;, &quot;fillOpacity&quot;: 0.8, &quot;fillRule&quot;: &quot;evenodd&quot;, &quot;lineCap&quot;: &quot;round&quot;, &quot;lineJoin&quot;: &quot;round&quot;, &quot;opacity&quot;: 1.0, &quot;radius&quot;: 7, &quot;stroke&quot;: true, &quot;weight&quot;: 3}
+            ).addTo(map_16cdb0bfbab48b44ef25e99a7b39b504);
+        
+    
+        var popup_58652cd7eb787215d339dab24ddecc3b = L.popup({
+  &quot;maxWidth&quot;: 250,
+});
+
+        
+            
+                var html_41d08fcbc44a658ff81759270b516e58 = $(`&lt;div id=&quot;html_41d08fcbc44a658ff81759270b516e58&quot; style=&quot;width: 100.0%; height: 100.0%;&quot;&gt;     &lt;div style=&quot;font-family:monospace;font-size:12px&quot;&gt;       &lt;b&gt;Hospital: CRPF Hospital&lt;/b&gt;&lt;br&gt;       &lt;span style=&quot;color:#444&quot;&gt;         Distance: &lt;b&gt;16.0 km&lt;/b&gt;&lt;br&gt;         ETA: ~24 min (avg 40km/h)&lt;br&gt;         Type: Hospital       &lt;/span&gt;     &lt;/div&gt;&lt;/div&gt;`)[0];
+                popup_58652cd7eb787215d339dab24ddecc3b.setContent(html_41d08fcbc44a658ff81759270b516e58);
+            
+        
+
+        circle_marker_522e23a473b11254dafc2ed9c1df9dab.bindPopup(popup_58652cd7eb787215d339dab24ddecc3b)
+        ;
+
+        
+    
+    
+            circle_marker_522e23a473b11254dafc2ed9c1df9dab.bindTooltip(
+                `&lt;div&gt;
+                     Hospital: CRPF Hospital (16.0km)
+                 &lt;/div&gt;`,
+                {
+  &quot;sticky&quot;: true,
+}
+            );
+        
+    
+            var tile_layer_95c47a83b282eb1a2790272785af8601 = L.tileLayer(
+                &quot;https://tile.openstreetmap.org/{z}/{x}/{y}.png&quot;,
+                {&quot;attribution&quot;: &quot;\u0026copy; \u003ca href=\&quot;https://www.openstreetmap.org/copyright\&quot;\u003eOpenStreetMap\u003c/a\u003e contributors&quot;, &quot;detect_retina&quot;: false, &quot;max_native_zoom&quot;: 19, &quot;max_zoom&quot;: 19, &quot;min_zoom&quot;: 0, &quot;no_wrap&quot;: false, &quot;opacity&quot;: 1, &quot;subdomains&quot;: &quot;abc&quot;, &quot;tms&quot;: false}
+            );
+            var mini_map_2e90acc619eff4299b736a70a853c44b = new L.Control.MiniMap(
+                tile_layer_95c47a83b282eb1a2790272785af8601,
+                {
+  &quot;position&quot;: &quot;bottomleft&quot;,
+  &quot;width&quot;: 150,
+  &quot;height&quot;: 150,
+  &quot;collapsedWidth&quot;: 25,
+  &quot;collapsedHeight&quot;: 25,
+  &quot;zoomLevelOffset&quot;: -5,
+  &quot;centerFixed&quot;: false,
+  &quot;zoomAnimation&quot;: false,
+  &quot;toggleDisplay&quot;: true,
+  &quot;autoToggleDisplay&quot;: false,
+  &quot;minimized&quot;: false,
+}
+            );
+            map_16cdb0bfbab48b44ef25e99a7b39b504.addControl(mini_map_2e90acc619eff4299b736a70a853c44b);
+        
+    
+            L.control.fullscreen(
+                {
+  &quot;position&quot;: &quot;topleft&quot;,
+  &quot;title&quot;: &quot;Full Screen&quot;,
+  &quot;titleCancel&quot;: &quot;Exit Full Screen&quot;,
+  &quot;forceSeparateButton&quot;: false,
+}
+            ).addTo(map_16cdb0bfbab48b44ef25e99a7b39b504);
+        
+    
+            var layer_control_368af86465368f1efe6f6ed590dff6e2_layers = {
+                base_layers : {
+                    &quot;https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png&quot; : tile_layer_57f4c8d70e15a28ba5129a510d2ce752,
+                },
+                overlays :  {
+                    &quot;Impact Zone&quot; : geo_json_8035829c00732dcf14a0d45031698d99,
+                },
+            };
+            let layer_control_368af86465368f1efe6f6ed590dff6e2 = L.control.layers(
+                layer_control_368af86465368f1efe6f6ed590dff6e2_layers.base_layers,
+                layer_control_368af86465368f1efe6f6ed590dff6e2_layers.overlays,
+                {
+  &quot;position&quot;: &quot;topright&quot;,
+  &quot;collapsed&quot;: true,
+  &quot;autoZIndex&quot;: true,
+}
+            ).addTo(map_16cdb0bfbab48b44ef25e99a7b39b504);
+
+        
+&lt;/script&gt;
+&lt;/html&gt;" style="position:absolute;width:100%;height:100%;left:0;top:0;border:none !important;" allowfullscreen webkitallowfullscreen mozallowfullscreen></iframe></div></div>
