@@ -10,7 +10,7 @@ class EchoAgent(BaseAgent):
     """Test agent that echoes its input back."""
 
     def __init__(self):
-        super().__init__(name="echo-agent", model="gpt-4o-mini")
+        super().__init__(name="echo-agent", model="llama3-8b-8192")
 
     def _build_prompt(self, input_data: dict) -> str:
         return str(input_data)
@@ -59,12 +59,13 @@ class TestBaseAgent:
         result = agent._parse_json_response("this is not json at all")
         assert result == {}
 
-   @patch("agents.base.Groq")
-def test_llm_call_mock(self, MockGroq):
-    mock_response = MagicMock()
-    mock_response.choices[0].message.content = "mocked response"
-    mock_response.usage.total_tokens = 50
-    MockGroq.return_value.chat.completions.create.return_value = mock_response
+    @patch("agents.base.Groq")
+    def test_llm_call_mock(self, MockGroq):
+        """_call_llm returns the LLM content string when Groq is mocked."""
+        mock_response = MagicMock()
+        mock_response.choices[0].message.content = "mocked response"
+        mock_response.usage.total_tokens = 50
+        MockGroq.return_value.chat.completions.create.return_value = mock_response
 
         agent = EchoAgent()
         result = agent._call_llm("test prompt")

@@ -30,8 +30,8 @@ def _mock_llm_response(data: dict) -> str:
 
 class TestSummarizerAgent:
 
-    @patch("agents.base.OpenAI")
-    def test_returns_summary_result_on_valid_input(self, MockOpenAI):
+    @patch("agents.base.Groq")
+    def test_returns_summary_result_on_valid_input(self, MockGroq):
         """Happy path: valid input produces SummaryResult with all fields."""
         mock_resp = MagicMock()
         mock_resp.choices[0].message.content = _mock_llm_response(
@@ -45,7 +45,7 @@ class TestSummarizerAgent:
             }
         )
         mock_resp.usage.total_tokens = 150
-        MockOpenAI.return_value.chat.completions.create.return_value = mock_resp
+        MockGroq.return_value.chat.completions.create.return_value = mock_resp
 
         agent = SummarizerAgent()
         result = agent.summarize(_make_incident())
@@ -55,20 +55,20 @@ class TestSummarizerAgent:
         assert len(result.key_facts) == 3
         assert result.immediate_risk == Severity.CRITICAL
 
-    @patch("agents.base.OpenAI")
-    def test_returns_none_on_empty_llm_response(self, MockOpenAI):
+    @patch("agents.base.Groq")
+    def test_returns_none_on_empty_llm_response(self, MockGroq):
         """Empty LLM response returns None gracefully without crashing."""
         mock_resp = MagicMock()
         mock_resp.choices[0].message.content = ""
         mock_resp.usage.total_tokens = 0
-        MockOpenAI.return_value.chat.completions.create.return_value = mock_resp
+        MockGroq.return_value.chat.completions.create.return_value = mock_resp
 
         agent = SummarizerAgent()
         result = agent.summarize(_make_incident())
         assert result is None
 
-    @patch("agents.base.OpenAI")
-    def test_strips_markdown_fences_from_llm_output(self, MockOpenAI):
+    @patch("agents.base.Groq")
+    def test_strips_markdown_fences_from_llm_output(self, MockGroq):
         """LLM markdown code fences must be stripped before JSON parsing."""
         raw_with_fences = (
             "```json\n"
@@ -80,15 +80,15 @@ class TestSummarizerAgent:
         mock_resp = MagicMock()
         mock_resp.choices[0].message.content = raw_with_fences
         mock_resp.usage.total_tokens = 80
-        MockOpenAI.return_value.chat.completions.create.return_value = mock_resp
+        MockGroq.return_value.chat.completions.create.return_value = mock_resp
 
         agent = SummarizerAgent()
         result = agent.summarize(_make_incident())
         assert result is not None
         assert result.summary == "Clean summary."
 
-    @patch("agents.base.OpenAI")
-    def test_maps_risk_level_correctly(self, MockOpenAI):
+    @patch("agents.base.Groq")
+    def test_maps_risk_level_correctly(self, MockGroq):
         """immediate_risk string from LLM must map to the correct Severity enum."""
         risk_map = [
             ("low", Severity.LOW),
@@ -109,19 +109,19 @@ class TestSummarizerAgent:
                 }
             )
             mock_resp.usage.total_tokens = 50
-            MockOpenAI.return_value.chat.completions.create.return_value = mock_resp
+            MockGroq.return_value.chat.completions.create.return_value = mock_resp
 
             agent = SummarizerAgent()
             result = agent.summarize(_make_incident())
             assert result.immediate_risk == expected_sev, f"Failed for risk level: {risk_str}"
 
-    @patch("agents.base.OpenAI")
-    def test_handles_malformed_json_gracefully(self, MockOpenAI):
+    @patch("agents.base.Groq")
+    def test_handles_malformed_json_gracefully(self, MockGroq):
         """Non-JSON LLM response must return None without raising an exception."""
         mock_resp = MagicMock()
         mock_resp.choices[0].message.content = "This is not JSON at all, just text."
         mock_resp.usage.total_tokens = 10
-        MockOpenAI.return_value.chat.completions.create.return_value = mock_resp
+        MockGroq.return_value.chat.completions.create.return_value = mock_resp
 
         agent = SummarizerAgent()
         result = agent.summarize(_make_incident())

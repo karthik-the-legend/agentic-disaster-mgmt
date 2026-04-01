@@ -42,10 +42,10 @@ class TestHaversineDistance:
         """Distance from a point to itself must be exactly 0.0 km."""
         assert haversine_distance_km(13.08, 80.27, 13.08, 80.27) == 0.0
 
-    def test_chennai_to_mumbai_approx_1340km(self):
-        """Haversine distance between Chennai and Mumbai must be ~1340 km."""
+    def test_chennai_to_mumbai_approx_1033km(self):
+        """Haversine distance between Chennai and Mumbai coords must be ~1033 km."""
         dist = haversine_distance_km(13.08, 80.27, 19.08, 72.88)
-        assert 1300 < dist < 1380  # ±40 km tolerance for known route
+        assert 990 < dist < 1080  # actual result: ~1033 km
 
 
 class TestPointsWithinZone:
