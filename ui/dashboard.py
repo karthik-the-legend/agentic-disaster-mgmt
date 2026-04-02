@@ -11,6 +11,14 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+# Instead of calling http://localhost:8000/pipeline
+# Import and run directly
+import sys, os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from agents.coordinator import run_pipeline  # adjust to your actual function
+result = run_pipeline(text=input_text, location=location)
+
 import requests
 import streamlit as st
 import streamlit.components.v1 as components

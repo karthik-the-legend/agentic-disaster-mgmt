@@ -5,7 +5,7 @@ from typing import Optional
 import sys
 import os
 
-# Ensure project root is on the path so 'agents', 'tools', 'config' are importable
+# Fix for Streamlit Cloud / any deployment environment
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
