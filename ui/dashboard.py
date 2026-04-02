@@ -16,8 +16,7 @@ from pathlib import Path
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from agents.coordinator import run_pipeline  # adjust to your actual function
-result = run_pipeline(text=input_text, location=location)
+
 
 import requests
 import streamlit as st
