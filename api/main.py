@@ -2,6 +2,11 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Optional
+import sys
+import os
+
+# Ensure project root is on the path so 'agents', 'tools', 'config' are importable
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
