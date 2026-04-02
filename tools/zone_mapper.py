@@ -8,6 +8,7 @@ from config.constants import DisasterType
 from config.schemas import IncidentReport
 from config.plugin_registry import get_plugin
 
+
 logger = logging.getLogger(__name__)
 
 

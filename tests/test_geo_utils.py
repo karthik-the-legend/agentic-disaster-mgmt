@@ -4,6 +4,7 @@ from tools.zone_mapper import create_buffer_zone, create_wind_ellipse
 from tools.geo_utils import haversine_distance_km, points_within_zone
 
 
+
 class TestBufferZone:
 
     def test_returns_valid_geojson_polygon(self):

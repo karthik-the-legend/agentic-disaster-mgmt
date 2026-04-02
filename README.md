@@ -1,241 +1,191 @@
-# 🚨 ADMS — Agentic Disaster Management System
+# 🚨 Agentic Disaster Management System
 
-> A multi-agent AI system for real-time disaster classification, alert generation, and resource allocation — built in 25 days.
+![Python](https://img.shields.io/badge/python-3.11-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Tests](https://img.shields.io/badge/tests-32%20passing-brightgreen)
+![Last Commit](https://img.shields.io/github/last-commit/karthik-the-legend/agentic-disaster-mgmt)
+[![Live Demo](https://img.shields.io/badge/🚀_Live_Demo-Streamlit-orange)](https://YOUR_APP.streamlit.app)
 
-[![Python](https://img.shields.io/badge/Python-3.11+-3b82f6?style=flat-square&logo=python&logoColor=white)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-30d158?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![Streamlit](https://img.shields.io/badge/Streamlit-1.35-ff4b4b?style=flat-square&logo=streamlit&logoColor=white)](https://streamlit.io)
-[![ChromaDB](https://img.shields.io/badge/ChromaDB-RAG-ff9500?style=flat-square)](https://trychroma.com)
+> **In the first 30 minutes of a disaster, the bottleneck isn't resources — it's information.
+> This system deploys 5 AI agents in parallel to convert raw alert chaos into actionable
+> intelligence — geospatially-mapped resource plans, broadcast-ready alerts, and interactive
+> incident maps — in under 15 seconds.**
 
 ---
 
-## 📸 Screenshots
+## 🎬 Live Demo
 
-### 1 · Main Dashboard — 3-Panel Command Centre
-![Main Dashboard](screenshots/01_dashboard.png)
-*Full 3-panel view with incidents loaded. CRITICAL incident selected, Folium impact map rendered with zone polygon and resource markers.*
+🔗 **[Live Dashboard](https://YOUR_APP.streamlit.app)** | 📹 **[2-min Demo Video](https://loom.com/YOUR_LINK)**
 
-### 2 · Impact Map — Zone Polygon + Hospital Markers
-![Impact Map](screenshots/02_map.png)
-*Folium map showing the 15 km affected radius, NDRF base locations, nearest hospitals, and popup detail cards.*
-
-### 3 · Alert Detail — SMS + Resources + Summary
-![Alert Detail](screenshots/03_alert_detail.png)
-*Full alert detail card showing AI-generated summary, key facts, resource deployment plan, SMS alert preview (157 chars), and social media bulletin.*
-
-### 4 · Manual Trigger — Mid-Processing
-![Manual Trigger](screenshots/04_manual_trigger.png)
-*Pasting a raw flood alert text — spinner showing "Running 5 agents in parallel…" with pipeline timing visible.*
-
-### 5 · SMS Output — Generated Alert
-![SMS Output](screenshots/05_sms_output.png)
-*Generated SMS alert in the orange terminal box — 157/160 chars, with location, severity level, helpline number, and timestamp.*
-
-### 6 · Agent Pipeline Status
-![Agent Status](screenshots/06_agent_status.png)
-*Right panel showing all 6 agents in READY state with average timing: Source Aggregator ~1.2s through Alert Generator ~2.1s.*
+![Dashboard Screenshot](screenshots/01_dashboard.png)
 
 ---
 
 ## 🏗 Architecture
 
 ```
-Raw Alert Text
-      │
-      ▼
-┌─────────────────────────────────────────────────┐
-│              CoordinatorAgent                    │
-│                                                  │
-│  ┌───────────┐    ┌────────────┐                 │
-│  │ Summarizer│    │ Classifier │  (async, ~4s)   │
-│  └─────┬─────┘    └─────┬──────┘                 │
-│        └────────┬────────┘                       │
-│                 ▼                                │
-│  ┌──────────────────────────┐                   │
-│  │  ResourceAllocator + RAG │  (ChromaDB, ~5s)  │
-│  └──────────────┬───────────┘                   │
-│                 ▼                                │
-│  ┌──────────────────────────┐                   │
-│  │     AlertGenerator       │  (SMS/Social, ~2s)│
-│  └──────────────────────────┘                   │
-└─────────────────────────────────────────────────┘
-      │
-      ▼
-  AlertPackage (JSON)
-  ├── incident metadata
-  ├── AI summary + key facts
-  ├── classification + confidence %
-  ├── resource deployment plan
-  ├── SMS / social / official bulletins
-  ├── Folium impact map HTML
-  └── GeoJSON zone polygon
+Data Sources          Agent Pipeline              Outputs
+─────────────────     ───────────────────────     ─────────────────
+NewsAPI (live)  ─┐                                AlertPackage JSON
+USGS Earthquake ─┼→ Normalizer → Summarizer ─┐   SMS Alert (160ch)
+NWS RSS Alerts  ─┘              Classifier  ─┼→ Official Report
+                                    ↓         │   Folium Map (HTML)
+WeatherContext ──────→ Allocator (RAG) ───────┘   WebSocket Stream
+ChromaDB Vectors ────→ Alert Generator
 ```
+
+**Key design decisions:**
+- Summarizer + Classifier run in **parallel** with `asyncio.gather()` → ~30% latency saving
+- Allocator performs **RAG retrieval** from ChromaDB before every LLM call → grounded recommendations, not hallucinations
+- **Plugin architecture** (`FloodPlugin`, `EarthquakePlugin`, `FirePlugin`) → zero core changes to add new disaster types
+- **Error isolation** at every pipeline step → system degrades gracefully, never crashes
 
 ---
 
-## 🚀 Quick Start
+## 🛠 Tech Stack
 
-### Prerequisites
-- Python 3.11+
-- An Anthropic API key
+| Category | Technology |
+|---|---|
+| LLM | OpenAI GPT-4o-mini / GPT-4o |
+| Agent Framework | LangChain + Custom BaseAgent |
+| Vector Store | ChromaDB + text-embedding-3-small |
+| Geospatial | GeoPandas, Folium, Shapely, PyProj |
+| API | FastAPI + WebSocket |
+| Dashboard | Streamlit |
+| Data Sources | NewsAPI, USGS, OpenWeatherMap, OSM Overpass |
+| Deploy | Docker, Streamlit Community Cloud |
 
-### 1 · Clone & install
+---
+
+## ⚡ Quick Start
+
+### Option 1: Docker (Recommended)
 ```bash
-git clone https://github.com/YOUR_USERNAME/agentic-disaster-management.git
-cd agentic-disaster-management
-python -m venv venv
+git clone https://github.com/YOUR_USERNAME/agentic-disaster-mgmt
+cd agentic-disaster-mgmt
+cp .env.example .env          # Add your API keys
+docker compose up -d
+# API:       http://localhost:8000/docs
+# Dashboard: http://localhost:8501
+```
 
-# Windows
-venv\Scripts\activate.bat
-
-# macOS / Linux
-source venv/bin/activate
-
+### Option 2: Local Development
+```bash
+python -m venv .venv && source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
+cp .env.example .env          # Add your API keys
 
-### 2 · Set your API key
-```bash
-# Windows
-set ANTHROPIC_API_KEY=sk-ant-...
+# Terminal 1 — FastAPI backend
+uvicorn api.main:app --reload --port 8000
 
-# macOS / Linux
-export ANTHROPIC_API_KEY=sk-ant-...
-```
-
-Or create a `.env` file:
-```
-ANTHROPIC_API_KEY=sk-ant-...
-```
-
-### 3 · Start the FastAPI backend
-```bash
-uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
-```
-API docs available at: http://localhost:8000/docs
-
-### 4 · Start the Streamlit dashboard
-```bash
-# In a second terminal (with venv active)
-streamlit run ui/dashboard.py
-```
-Dashboard opens at: http://localhost:8501
-
----
-
-## 🔌 API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET`  | `/health` | API status, agent readiness, DB count |
-| `GET`  | `/incidents` | Last 30 incidents — supports `?severity=critical&disaster_type=flood` |
-| `GET`  | `/incidents/{id}` | Full AlertPackage for a specific incident |
-| `GET`  | `/incidents/{id}/map` | Folium map HTML for embedding |
-| `POST` | `/process` | Run full agent pipeline on raw alert text |
-| `WS`   | `/ws/live` | WebSocket stream of new incidents in real time |
-
-### Example: trigger an incident
-```powershell
-# PowerShell
-$body = @{ text = "7.2 earthquake near Delhi, buildings collapsed"; location = "Delhi" } | ConvertTo-Json
-Invoke-RestMethod -Uri "http://localhost:8000/process" -Method POST -ContentType "application/json" -Body $body
-```
-
-```bash
-# bash / curl
-curl -X POST http://localhost:8000/process \
-  -H "Content-Type: application/json" \
-  -d '{"text": "7.2 earthquake near Delhi, buildings collapsed", "location": "Delhi"}'
+# Terminal 2 — Streamlit dashboard
+streamlit run ui/dashboard.py --server.port 8501
 ```
 
 ---
 
-## 🤖 Agent Pipeline
+## 🔑 API Keys Required
 
-| Agent | Role | Avg Time |
-|-------|------|----------|
-| 📰 Source Aggregator | Normalise raw text into `IncidentReport` schema | ~0.1s |
-| 📝 Summarizer | Extract summary + key facts via Claude | ~3.8s |
-| 🔍 Classifier | Classify disaster type + severity with confidence % | ~3.6s |
-| 📦 Resource Allocator | RAG-backed resource deployment plan | ~5.2s |
-| 📢 Alert Generator | Generate SMS (≤160 chars), social, and official bulletin | ~2.1s |
-| 🗺 Map Generator | Folium impact zone map with GeoJSON polygon | ~0.8s |
+| Key | Free Tier | Register At |
+|---|---|---|
+| `OPENAI_API_KEY` | $5 trial credit | [platform.openai.com](https://platform.openai.com) |
+| `NEWS_API_KEY` | 100 req/day | [newsapi.org](https://newsapi.org) |
+| `WEATHER_API_KEY` | 60 req/min | [openweathermap.org](https://openweathermap.org) |
+| `USGS_API_URL` | Free, no key | [earthquake.usgs.gov](https://earthquake.usgs.gov) |
 
-**Total pipeline: ~4–8 seconds end-to-end** (Summarizer + Classifier run in parallel)
+---
+
+## 🔌 Extending — Adding a New Disaster Type
+
+```python
+# agents/plugins/cyclone.py
+from agents.plugins.base import DisasterPlugin
+
+class CyclonePlugin(DisasterPlugin):
+    @property
+    def disaster_type(self): return DisasterType.CYCLONE
+    def get_specific_prompts(self): return {"allocator": "Consider storm surge..."}
+    def get_relevant_resources(self): return ["evacuation_buses", "medical_teams"]
+    def get_geo_parameters(self): return {"default_radius_km": 100.0, "shape": "circle"}
+
+# config/plugin_registry.py — add one line:
+"cyclone": CyclonePlugin(),
+```
+
+**That's it. Zero changes to the core pipeline.**
+
+---
+
+## 📸 Screenshots
+
+| Dashboard | Map View | Alert Detail |
+|---|---|---|
+| ![Dashboard](screenshots/01_dashboard.png) | ![Map](screenshots/02_map.png) | ![Alert](screenshots/03_alert_detail.png) |
 
 ---
 
 ## 📁 Project Structure
 
 ```
-agentic-disaster-management/
+agentic-disaster-mgmt/
 ├── agents/
-│   ├── coordinator.py        # Orchestrates all agents
+│   ├── base.py                 # BaseAgent with error isolation
+│   ├── coordinator.py          # Orchestrates all 5 agents
 │   ├── summarizer.py
 │   ├── classifier.py
-│   ├── resource_allocator.py
-│   └── alert_generator.py
+│   ├── allocator.py            # RAG-grounded resource allocation
+│   ├── alert_generator.py
+│   └── plugins/                # Disaster-type plugins
+│       ├── base.py
+│       ├── flood.py
+│       ├── earthquake.py
+│       └── fire.py
 ├── api/
-│   └── main.py               # FastAPI — 6 endpoints + WebSocket
+│   └── main.py                 # FastAPI — 8 endpoints + WebSocket
 ├── config/
-│   └── schemas.py            # Pydantic models: IncidentReport, AlertPackage
+│   ├── schemas.py              # Pydantic models
+│   └── plugin_registry.py
 ├── tools/
-│   ├── normalizer.py         # Raw text → IncidentReport
-│   ├── incident_store.py     # ChromaDB persistence
-│   ├── map_generator.py      # Folium map HTML
-│   ├── zone_mapper.py        # GeoJSON impact zone
-│   └── resource_finder.py   # Nearest resource lookup
+│   ├── normalizer.py
+│   ├── zone_mapper.py          # Shapely buffer zones
+│   ├── map_generator.py        # Folium interactive maps
+│   └── resource_finder.py      # OSM hospital/NDRF lookup
 ├── ui/
-│   ├── dashboard.py          # Streamlit 3-panel dashboard
-│   └── styles.py
+│   └── dashboard.py            # Streamlit 3-panel dashboard
+├── tests/                      # 32 pytest tests
 ├── data/
-│   └── mock_incidents.json   # 20 sample incidents for demo
-├── screenshots/              # README screenshots (6 images)
-├── .streamlit/
-│   └── config.toml           # Dark theme config
-├── requirements.txt
-└── README.md
+│   └── mock_incidents.json
+├── Dockerfile
+├── docker-compose.yml
+├── .env.example
+└── DEMO_SCRIPT.md
 ```
 
 ---
 
-## 📦 Tech Stack
+## ⚠️ Known Limitations
 
-| Layer | Technology |
-|-------|-----------|
-| AI / LLM | Anthropic Claude (claude-sonnet-4-6) |
-| Agent Framework | Custom multi-agent coordinator (asyncio) |
-| Vector DB | ChromaDB (RAG for resource allocation) |
-| Backend API | FastAPI + WebSocket |
-| Frontend | Streamlit (custom CSS, Folium maps) |
-| Geocoding | Custom lat/lon normalizer |
-| Maps | Folium + Leaflet.js |
+- NewsAPI free tier returns articles up to 1 month old
+- Population estimates use area × density approximation, not census data
+- Batch processing is sequential (not parallel) to avoid API rate limits
+
+See [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for full details.
 
 ---
 
-## ⚙️ Configuration
+## 🧪 Running Tests
 
-`.streamlit/config.toml`:
-```toml
-[theme]
-primaryColor       = "#3b82f6"
-backgroundColor    = "#080b14"
-secondaryBackgroundColor = "#0d1123"
-textColor          = "#e2e8f8"
-font               = "sans serif"
-
-[server]
-port     = 8501
-headless = true
+```bash
+python -m pytest tests/ -v --tb=short
+# Expected: 32 passed
 ```
 
 ---
 
-## 📝 License
+## 📄 License
 
-MIT — free to use, adapt, and build on.
+MIT — see [LICENSE](LICENSE)
 
 ---
 
-> Built as a 25-day agentic AI engineering challenge.
-> All AI outputs are suggestions only — **human verification required before any real-world deployment.**
+*Built in 30 days · ADMS v1.0.0 · AI outputs require human verification in production*

@@ -1,11 +1,13 @@
+import os
+from datetime import datetime, timezone
+
 from tools.zone_mapper import (
     create_buffer_zone,
     zone_from_incident,
     estimate_population_in_zone,
+    save_zone_geojson,
 )
 from config.schemas import IncidentReport
-from datetime import datetime, timezone
-
 print("=" * 60)
 print("ZONE MAPPER TESTS")
 print("=" * 60)
@@ -66,10 +68,8 @@ print("  ✅ Ellipse zone created for fire with wind")
 
 # Test 5: Save to file
 print("\nTest 5: Save zone to GeoJSON file")
-from tools.zone_mapper import save_zone_geojson
 
 path = save_zone_geojson(zone, "INC001")
-import os
 
 assert os.path.exists(path)
 print(f"  Saved to: {path}")
@@ -78,3 +78,4 @@ print("  ✅ GeoJSON file saved")
 print("\n" + "=" * 60)
 print("ALL ZONE MAPPER TESTS PASSED ✅")
 print("=" * 60)
+
