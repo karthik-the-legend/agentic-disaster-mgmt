@@ -4,7 +4,9 @@
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Tests](https://img.shields.io/badge/tests-32%20passing-brightgreen)
 ![Last Commit](https://img.shields.io/github/last-commit/karthik-the-legend/agentic-disaster-mgmt)
-[![Live Demo](https://img.shields.io/badge/🚀_Live_Demo-Streamlit-orange)](https://YOUR_APP.streamlit.app)
+[![Live Demo](https://img.shields.io/badge/🚀_Live_Demo-Streamlit-orange)](https://karthik-the-legend-adms-dashboard.streamlit.app)
+
+🔗 **[Live Dashboard](https://karthik-the-legend-adms-dashboard.streamlit.app)**
 
 > **In the first 30 minutes of a disaster, the bottleneck isn't resources — it's information.
 > This system deploys 5 AI agents in parallel to convert raw alert chaos into actionable
@@ -15,7 +17,8 @@
 
 ## 🎬 Live Demo
 
-🔗 **[Live Dashboard](https://YOUR_APP.streamlit.app)** | 📹 **[2-min Demo Video](https://loom.com/YOUR_LINK)**
+🔗 **[Live Demo](https://img.shields.io/badge/🚀_Live_Demo-Streamlit-orange)
+** | 📹 **[2-min Demo Video](https://karthik-the-legend-adms-dashboard.streamlit.app)**
 
 ![Dashboard Screenshot](screenshots/01_dashboard.png)
 
