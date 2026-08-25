@@ -253,6 +253,55 @@ async def process_incident(req: ProcessRequest):
     return {k: v for k, v in pkg_dict.items() if k != "map_html"}
 
 
+@app.post("/ingest/poll")
+async def ingest_poll(
+    sources: Optional[str] = None,
+    max_incidents: int = 5,
+):
+    """
+    Poll live sources (USGS/NWS, optionally NewsAPI), deduplicate +
+    correlate reports of the same underlying event (tools/deduplication.py),
+    then run up to `max_incidents` (highest-severity first) through the
+    full agent pipeline. Capped by default to control LLM cost — this is a
+    manually-triggered ingestion pass, not an unattended live feed.
+
+    Args:
+        sources: comma-separated subset of "usgs,nws,news" (default: usgs,nws)
+        max_incidents: cap on how many deduplicated incidents to actually
+                        process through the (expensive) agent pipeline
+    """
+    from tools.source_aggregator import SourceAggregator
+
+    source_list = [s.strip() for s in sources.split(",")] if sources else None
+
+    try:
+        agg = SourceAggregator()
+        deduped = agg.poll(sources=source_list)
+    except Exception as e:
+        logger.error(f"/ingest/poll aggregation error: {e}")
+        raise HTTPException(status_code=502, detail=f"Source polling failed: {e}")
+
+    to_process = deduped[: max(0, max_incidents)]
+
+    packages = await coordinator.process_batch(to_process)
+
+    processed_summaries = []
+    for pkg in packages:
+        pkg_dict = pkg.dict()
+        _package_cache[pkg.incident_id] = pkg_dict
+        summary = _to_summary(pkg.incident, pkg_dict)
+        processed_summaries.append(summary)
+        await manager.broadcast({"type": "new_incident", "data": summary})
+
+    return {
+        "sources_polled": source_list or ["usgs", "nws"],
+        "raw_deduplicated_count": len(deduped),
+        "processed_count": len(processed_summaries),
+        "skipped_count": max(0, len(deduped) - len(to_process)),
+        "incidents": processed_summaries,
+    }
+
+
 @app.websocket("/ws/live")
 async def websocket_live(ws: WebSocket):
     """

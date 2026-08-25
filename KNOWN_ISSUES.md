@@ -1,5 +1,5 @@
 # Known Issues & Limitations
-*Last updated: V2 Phase 1 (safety/provenance foundation)*
+*Last updated: V2 Phase 2 (deduplication, correlation, lifecycle)*
 
 ## What this system is — and isn't
 ADMS is **human-in-the-loop disaster decision support**, not an autonomous
@@ -44,13 +44,40 @@ the mechanics.
   `hash()`, so the same alert got a different ID every process restart,
   breaking dedup reproducibility — now a stable SHA1-based ID.
 
-## Known gaps — not yet implemented (V2 Phase 2+)
-- No incident deduplication / cross-source event correlation engine yet
-  (same earthquake reported by USGS + 3 news articles still creates
-  separate incidents).
-- No formal incident lifecycle state machine enforcement.
-- No audit-log persistence (structured JSON logs exist per agent call, but
-  nothing is written to a queryable audit trail yet).
+## V2 Phase 2 — implemented
+- **Deduplication + correlation** (`tools/deduplication.py`): reports of the
+  same underlying event from different sources (e.g. a USGS quake + a news
+  article about it) are merged into one canonical incident instead of
+  creating separate feed entries. Matching requires same hazard type + time
+  proximity, then spatial proximity OR a real (non-sentinel) matching
+  location string OR meaningful text overlap. Merging never loses
+  information: `sources` accumulates every contributing source,
+  `correlated_incident_ids` tracks what was folded in, and severity is
+  always the max of the merged incidents (never silently reduced).
+- **Incident lifecycle enforcement** (`tools/incident_lifecycle.py`): status
+  transitions are validated against an explicit allowed-transition graph
+  (`config/constants.py::INCIDENT_STATUS_TRANSITIONS`) — no more jumping
+  straight from DETECTED to CLOSED. A lone tier-1 authoritative report
+  (USGS/NWS) self-confirms (DETECTED → VALIDATING → CONFIRMED); a tier-3/4
+  report needs a second corroborating source to reach CONFIRMED.
+- **Incident timeline**: every status change, severity reconciliation,
+  human-review flag, and dedup merge is appended to
+  `IncidentReport.timeline` — now rendered on the dashboard.
+- **`SourceAggregator` robustness fix**: it previously constructed
+  `NewsFetcher()` unconditionally in `__init__`, which raises if
+  `NEWS_API_KEY` isn't set — meaning you couldn't even poll USGS+NWS-only
+  without a news key configured. Now caught and degraded gracefully.
+- **New `POST /ingest/poll` API endpoint**: closes a real gap — the
+  dedup/correlation-aware `SourceAggregator.poll()` previously had no
+  reachable entrypoint from the running API at all (only `coordinator.stream()`
+  called it, and nothing called `stream()`). This endpoint polls sources,
+  dedups/correlates, and runs the top N (by severity) through the full
+  pipeline, capped by `max_incidents` to control LLM cost.
+
+## Known gaps — not yet implemented (V2 Phase 3+)
+- No audit-log persistence (structured JSON logs exist per agent call, and
+  incident timelines are now tracked in-memory, but nothing is written to a
+  queryable, durable audit trail yet).
 - No RAG claim-level grounding/citation validator — allocator recommendations
   are RAG-retrieved but not yet checked claim-by-claim against evidence.
 - No API authentication, rate limiting, or CORS restriction (`allow_origins=["*"]`).

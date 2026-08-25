@@ -21,6 +21,14 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class TimelineEvent(BaseModel):
+    """One entry in an incident's audit-visible timeline."""
+
+    event: str
+    timestamp: datetime = Field(default_factory=_utcnow)
+    detail: str = ""
+
+
 class IncidentReport(BaseModel):
     id: str = Field(default_factory=generate_id)
     title: str
@@ -46,6 +54,12 @@ class IncidentReport(BaseModel):
     status: IncidentStatus = IncidentStatus.DETECTED
     human_verified: bool = False
 
+    # ── Deduplication / correlation (V2 Phase 2) ─────────────
+    # IDs of other IncidentReports that were determined to describe the
+    # same underlying event and were merged into this one.
+    correlated_incident_ids: list[str] = Field(default_factory=list)
+    timeline: list[TimelineEvent] = Field(default_factory=list)
+
     model_config = {"use_enum_values": True}
 
     def has_coordinates(self) -> bool:
@@ -58,6 +72,11 @@ class IncidentReport(BaseModel):
         self.source_reliability = score
         if self.source not in self.sources:
             self.sources = [*self.sources, self.source]
+
+    def add_timeline_event(self, event: str, detail: str = "") -> None:
+        """Append a timeline entry and bump updated_timestamp."""
+        self.timeline = [*self.timeline, TimelineEvent(event=event, detail=detail)]
+        self.updated_timestamp = _utcnow()
 
 
 class SummaryResult(BaseModel):

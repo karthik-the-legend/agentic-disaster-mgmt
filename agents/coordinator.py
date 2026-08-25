@@ -121,6 +121,10 @@ class CoordinatorAgent(BaseAgent):
         # downgrade a severity derived from an authoritative source.
         try:
             pkg.severity_assessment = reconcile_severity(incident, summary)
+            incident.add_timeline_event(
+                "severity_reconciled",
+                f"{pkg.severity_assessment.final_severity} ({pkg.severity_assessment.severity_source})",
+            )
         except Exception as e:
             self.log("severity_reconcile_failed", {"error": str(e)}, level="WARNING")
 
@@ -212,6 +216,10 @@ class CoordinatorAgent(BaseAgent):
             )
             pkg.requires_human_review = bool(review.reasons)
             pkg.review_reasons = review.reasons
+            if review.reasons:
+                incident.add_timeline_event(
+                    "flagged_for_human_review", ", ".join(review.reasons)
+                )
         except Exception as e:
             self.log("human_review_eval_failed", {"error": str(e)}, level="WARNING")
             pkg.requires_human_review = True

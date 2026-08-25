@@ -782,6 +782,24 @@ def _render_trust_panel(pkg: dict):
             unsafe_allow_html=True,
         )
 
+    timeline = (pkg.get("incident") or {}).get("timeline") or []
+    if timeline:
+        rows = "".join(
+            f"""<div style="display:flex;gap:8px;padding:3px 0;font-size:0.72rem;
+                    font-family:'JetBrains Mono',monospace;color:rgba(255,255,255,.55)">
+              <span style="color:rgba(255,255,255,.3);white-space:nowrap">
+                {str(ev.get('timestamp',''))[11:19]}
+              </span>
+              <span style="color:#3b82f6;font-weight:600">{ev.get('event','').replace('_',' ')}</span>
+              <span>{ev.get('detail','')}</span>
+            </div>"""
+            for ev in timeline
+        )
+        st.markdown(
+            f'<div class="dbox"><div class="dbox-lbl">Incident Timeline</div>{rows}</div>',
+            unsafe_allow_html=True,
+        )
+
     if confidence:
         dims = [
             ("Source", confidence.get("source_confidence", "unknown")),
