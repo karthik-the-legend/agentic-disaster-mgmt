@@ -97,6 +97,12 @@ class IncidentSummary(BaseModel):
     has_map: bool = False
 
 
+class ReviewDecisionRequest(BaseModel):
+    reviewer: str
+    decision: str  # "approve" | "reject"
+    notes: str = ""
+
+
 # ─── Helper ───────────────────────────────────────────────────────────────────
 def _to_summary(incident: IncidentReport, pkg: dict) -> dict:
     return {
@@ -113,6 +119,10 @@ def _to_summary(incident: IncidentReport, pkg: dict) -> dict:
         "alert_sms": pkg.get("alert_sms", ""),
         "resources": len(pkg.get("resources", [])),
         "pipeline_duration_s": pkg.get("pipeline_duration_seconds"),
+        "requires_human_review": pkg.get("requires_human_review", False),
+        "review_reasons": pkg.get("review_reasons", []),
+        "human_verified": incident.human_verified,
+        "broadcast_ready": pkg.get("broadcast_ready", False),
     }
 
 
@@ -166,6 +176,25 @@ async def get_incidents(
     }
 
 
+@app.get("/incidents/review-queue")
+async def get_review_queue():
+    """
+    All cached incidents currently flagged requires_human_review — the
+    human-in-the-loop review queue (spec: dashboard must show one, not
+    just a per-incident flag). Must be declared before the
+    /incidents/{incident_id} route below or FastAPI would try to match
+    "review-queue" as an incident_id.
+    """
+    pending = [
+        p for p in _package_cache.values() if p.get("requires_human_review", False)
+    ]
+    pending.sort(key=lambda p: p.get("incident", {}).get("timestamp", ""), reverse=True)
+    return {
+        "total_pending": len(pending),
+        "incidents": [_to_summary(IncidentReport(**p["incident"]), p) for p in pending],
+    }
+
+
 @app.get("/incidents/{incident_id}")
 async def get_incident_detail(incident_id: str):
     """Return full AlertPackage for a specific incident (map_html excluded)."""
@@ -203,6 +232,71 @@ async def get_incident_map(incident_id: str):
             )
 
     return {"incident_id": incident_id, "map_html": map_html}
+
+
+@app.post("/incidents/{incident_id}/review")
+async def submit_review_decision(incident_id: str, req: ReviewDecisionRequest):
+    """
+    Record a human review decision. This is the ONLY way
+    incident.human_verified can become True in this system — nothing in
+    the automated pipeline sets it. Approving re-evaluates
+    broadcast_ready (tools/alert_safety_gate.py) so its effect is visible
+    immediately, not just recorded.
+
+    This does not send anything anywhere — there is no broadcast
+    integration in this codebase. It only unlocks the broadcast_ready
+    flag being True, which downstream systems could someday act on.
+    """
+    from tools.alert_safety_gate import evaluate_broadcast_readiness
+    from config.schemas import AlertPackage, HumanReviewRecord
+
+    if req.decision not in ("approve", "reject"):
+        raise HTTPException(status_code=400, detail="decision must be 'approve' or 'reject'")
+
+    pkg = _package_cache.get(incident_id)
+    if not pkg:
+        raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+
+    incident = IncidentReport(**pkg["incident"])
+    incident.human_verified = req.decision == "approve"
+    incident.add_timeline_event(
+        "human_review_decision",
+        f"{req.decision.upper()} by {req.reviewer}" + (f": {req.notes}" if req.notes else ""),
+    )
+    pkg["incident"] = incident.dict()
+    # A human has now looked at it either way — the PENDING state is
+    # resolved. Rejection still can't become broadcast_ready because
+    # human_verified stays False in that case.
+    pkg["requires_human_review"] = False
+
+    record = HumanReviewRecord(
+        incident_id=incident_id,
+        reasons=pkg.get("review_reasons", []),
+        status="APPROVED" if req.decision == "approve" else "REJECTED",
+        reviewer=req.reviewer,
+        reviewed_at=datetime.now(timezone.utc),
+        decision=req.decision,
+    )
+
+    alert_pkg = AlertPackage(**{**pkg, "incident": incident})
+    broadcast_ready, blockers = evaluate_broadcast_readiness(alert_pkg, incident)
+    pkg["broadcast_ready"] = broadcast_ready
+    pkg["broadcast_blockers"] = blockers
+    _package_cache[incident_id] = pkg
+
+    await manager.broadcast(
+        {
+            "type": "review_decision",
+            "data": {"incident_id": incident_id, "decision": req.decision, "broadcast_ready": broadcast_ready},
+        }
+    )
+
+    return {
+        "incident_id": incident_id,
+        "review": record.dict(),
+        "broadcast_ready": broadcast_ready,
+        "broadcast_blockers": blockers,
+    }
 
 
 @app.post("/process")

@@ -322,6 +322,8 @@ def _init():
         "processing": False,
         "api_health": {},
         "last_refresh": 0.0,
+        "review_filter": "All",
+        "expert_mode": False,
     }.items():
         if k not in st.session_state:
             st.session_state[k] = v
@@ -354,6 +356,32 @@ def _refresh():
     if d:
         st.session_state.incidents = d.get("incidents", [])
     st.session_state.last_refresh = time.time()
+
+
+def _submit_review(iid: str, decision: str, reviewer: str, notes: str = ""):
+    """
+    Submit a human review decision to POST /incidents/{id}/review and
+    reflect the result (broadcast_ready, requires_human_review) back into
+    session state immediately, so the UI doesn't wait for a full refresh.
+    """
+    result = _post(
+        f"/incidents/{iid}/review",
+        {"reviewer": reviewer or "anonymous-reviewer", "decision": decision, "notes": notes},
+    )
+    if not result:
+        st.error("Review submission failed — is the API backend running?")
+        return
+    pkg = st.session_state.packages.get(iid)
+    if pkg is not None:
+        pkg["broadcast_ready"] = result.get("broadcast_ready", False)
+        pkg["broadcast_blockers"] = result.get("broadcast_blockers", [])
+        pkg["requires_human_review"] = False
+    for inc in st.session_state.incidents:
+        if inc.get("id") == iid:
+            inc["requires_human_review"] = False
+            inc["broadcast_ready"] = result.get("broadcast_ready", False)
+            inc["human_verified"] = decision == "approve"
+    st.success(f"Recorded: {decision.upper()} by {reviewer or 'anonymous-reviewer'}")
 
 
 def _map_html(iid):
@@ -406,6 +434,10 @@ def _run_manual(text, loc):
                 "alert_sms": r.get("alert_sms", ""),
                 "has_map": False,
                 "resources": len(r.get("resources", [])),
+                "requires_human_review": r.get("requires_human_review", False),
+                "review_reasons": r.get("review_reasons", []),
+                "human_verified": inc.get("human_verified", False),
+                "broadcast_ready": r.get("broadcast_ready", False),
             },
         )
         st.session_state.selected_id = iid
@@ -442,6 +474,10 @@ def _run_manual(text, loc):
                 "alert_sms": pkg.alert_sms,
                 "has_map": bool(pkg.map_html),
                 "resources": len(pkg.resources),
+                "requires_human_review": pkg.requires_human_review,
+                "review_reasons": pkg.review_reasons,
+                "human_verified": incident.human_verified,
+                "broadcast_ready": pkg.broadcast_ready,
             },
         )
         st.session_state.selected_id = iid
@@ -493,6 +529,10 @@ def _load_mock():
                         "alert_sms": pkg.alert_sms,
                         "has_map": bool(pkg.map_html),
                         "resources": len(pkg.resources),
+                        "requires_human_review": pkg.requires_human_review,
+                        "review_reasons": pkg.review_reasons,
+                        "human_verified": inc.human_verified,
+                        "broadcast_ready": pkg.broadcast_ready,
                     }
                 )
             crits = [i for i in st.session_state.incidents if i.get("severity") == "critical"]
@@ -577,6 +617,14 @@ def render_left():
             key="type_f",
         )
 
+    review_f = st.selectbox(
+        "REVIEW",
+        ["All", "Pending Review", "Not Required"],
+        label_visibility="collapsed",
+        key="review_filter",
+    )
+    st.toggle("🔬 Expert mode (show provenance/observability panels)", key="expert_mode")
+
     b1, b2 = st.columns(2)
     with b1:
         if st.button("📂  Mock Data", use_container_width=True, key="k_mock"):
@@ -590,11 +638,27 @@ def render_left():
     st.markdown("<div style='height:4px'></div>", unsafe_allow_html=True)
 
     incs = st.session_state.incidents
+    n_pending = sum(1 for i in incs if i.get("requires_human_review"))
+    if n_pending:
+        st.markdown(
+            f"""<div style="background:rgba(255,45,85,.1);border:1px solid #ff2d55;border-radius:6px;
+                        padding:6px 12px;margin-bottom:8px;font-family:'Space Grotesk',sans-serif;
+                        font-size:0.76rem;color:#ff2d55;font-weight:700">
+                ⚑ {n_pending} incident{"s" if n_pending != 1 else ""} pending review
+            </div>""",
+            unsafe_allow_html=True,
+        )
+
     filtered = [
         i
         for i in incs
         if (sev_f == "All" or i.get("severity") == sev_f)
         and (type_f == "All" or i.get("disaster_type") == type_f)
+        and (
+            review_f == "All"
+            or (review_f == "Pending Review" and i.get("requires_human_review"))
+            or (review_f == "Not Required" and not i.get("requires_human_review"))
+        )
     ]
 
     if not filtered:
@@ -632,12 +696,18 @@ def render_left():
             sel_style = (
                 "box-shadow:0 0 0 2px rgba(59,130,246,.4);background:#111827;" if sel else ""
             )
+            review_badge = (
+                '<span class="sev-tag" style="color:#ff2d55;border-color:#ff2d5535;'
+                'background:rgba(255,45,85,.1)">⚑ REVIEW</span>'
+                if inc.get("requires_human_review") else ""
+            )
             st.markdown(
                 f"""
 <div class="icard" style="border-left-color:{sc};{sel_style}">
   <div class="icard-row1">
     <span class="sev-tag" style="color:{sc};border-color:{sc}35;background:{sbg}">{sev.upper()}</span>
     <span class="type-tag">{ti} {dtype}</span>
+    {review_badge}
   </div>
   <div class="icard-title">{title[:75]}{"…" if len(title)>75 else ""}</div>
   <div class="icard-foot">
@@ -721,17 +791,32 @@ def _render_trust_panel(pkg: dict):
     pop = pkg.get("population_estimate")
     sev_assess = pkg.get("severity_assessment")
 
+    iid = pkg.get("incident_id", "")
+
     if requires_review:
         reasons_txt = ", ".join(r.replace("_", " ").title() for r in review_reasons)
         st.markdown(
             f"""
 <div style="background:rgba(255,45,85,.1);border:1px solid #ff2d55;border-radius:6px;
-            padding:10px 14px;margin-bottom:10px;font-family:'Space Grotesk',sans-serif">
+            padding:10px 14px;margin-bottom:6px;font-family:'Space Grotesk',sans-serif">
   <span style="color:#ff2d55;font-weight:700;font-size:0.82rem">⚑ REQUIRES HUMAN REVIEW</span>
   <div style="color:rgba(255,255,255,.6);font-size:0.76rem;margin-top:4px">{reasons_txt}</div>
 </div>""",
             unsafe_allow_html=True,
         )
+        reviewer = st.text_input(
+            "Reviewer name", value="", key=f"reviewer_{iid}", placeholder="Your name/role"
+        )
+        rc1, rc2 = st.columns(2)
+        with rc1:
+            if st.button("✓ Approve", key=f"approve_{iid}", use_container_width=True):
+                _submit_review(iid, "approve", reviewer)
+                st.rerun()
+        with rc2:
+            if st.button("✗ Reject", key=f"reject_{iid}", use_container_width=True):
+                _submit_review(iid, "reject", reviewer)
+                st.rerun()
+        st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
     else:
         st.markdown(
             """
@@ -897,8 +982,11 @@ def _render_trust_panel(pkg: dict):
             unsafe_allow_html=True,
         )
 
+    # Expert mode gates purely technical/debug detail only — never any
+    # actual uncertainty or safety signal (those always render above,
+    # regardless of this toggle; see "never hide uncertainty").
     executions = pkg.get("agent_executions") or []
-    if executions:
+    if executions and st.session_state.get("expert_mode"):
         rows = "".join(
             f"""<div style="display:flex;gap:10px;padding:3px 0;font-size:0.72rem;
                     font-family:'JetBrains Mono',monospace;color:rgba(255,255,255,.55)">

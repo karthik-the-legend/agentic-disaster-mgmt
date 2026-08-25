@@ -1,5 +1,5 @@
 # Known Issues & Limitations
-*Last updated: V2 Phase 6 (agent contracts, timeouts, observability)*
+*Last updated: V2 Phase 7 (review queue, dashboard filters, expert mode)*
 
 ## What this system is — and isn't
 ADMS is **human-in-the-loop disaster decision support**, not an autonomous
@@ -198,7 +198,36 @@ the mechanics.
   if an agent's method is ever renamed or removed, this fails immediately
   instead of surfacing as an `AttributeError` deep in a live pipeline run.
 
-## Known gaps — not yet implemented (V2 Phase 7+)
+## V2 Phase 7 — implemented
+- **Review queue**: `GET /incidents/review-queue` lists every cached
+  incident currently flagged `requires_human_review`, and the dashboard
+  shows a live pending-review count plus a "Pending Review / Not
+  Required" filter and a ⚑ badge on each incident card — previously
+  review status was only visible per-incident after selecting it, with
+  no aggregate view.
+- **Actual approve/reject workflow**: `POST /incidents/{id}/review`
+  (reviewer, decision, notes) is the *only* place `incident.human_verified`
+  can become `True` in this system. Approving re-evaluates
+  `broadcast_ready` immediately and clears the pending-review flag;
+  rejecting never unlocks `broadcast_ready` (blocked by
+  `NOT_HUMAN_VERIFIED` regardless). The dashboard's trust panel now has
+  real Approve/Reject buttons wired to this endpoint instead of the
+  review status being read-only.
+- **Expert mode toggle**: gates only the purely technical/diagnostic
+  "Agent Execution Trace" panel. Deliberately does NOT gate anything
+  representing actual uncertainty (confidence chips, review reasons,
+  severity conflicts, population estimate caveats) — hiding those behind
+  a toggle would violate the "never hide uncertainty" design principle,
+  so only debug-level detail is gated, not safety signals.
+- **Fixed a real test-isolation bug found while building this**: a new
+  test file that imported `api.main` under `unittest.mock.patch` passed
+  in isolation but failed when run as part of the full suite, because
+  `agents.coordinator`/`agents.allocator` had already been imported by
+  earlier test files with different (and by-then-reverted) patch targets
+  — classic "patch where it's used, not where it's defined." Fixed by
+  patching `IncidentStore` at every actual construction site.
+
+## Known gaps — not yet implemented (V2 Phase 8+)
 - No audit-log persistence (structured JSON logs exist per agent call, and
   incident timelines are now tracked in-memory, but nothing is written to a
   queryable, durable audit trail yet).
