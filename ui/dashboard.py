@@ -784,6 +784,45 @@ def _render_trust_panel(pkg: dict):
             unsafe_allow_html=True,
         )
 
+    geo_prov = pkg.get("geospatial_provenance")
+    if geo_prov:
+        gconf = geo_prov.get("confidence", "unknown")
+        gcolor = _CONF_COLOR.get(gconf, "#6b7280")
+        loc_src = str(geo_prov.get("location_source", "unresolved")).replace("_", " ").title()
+        boundary_note = (
+            "OFFICIAL BOUNDARY" if geo_prov.get("is_official_boundary")
+            else "geometric approximation, not an official hazard boundary"
+        )
+        st.markdown(
+            f"""
+<div class="dbox">
+  <div class="dbox-lbl">Geospatial Provenance</div>
+  <div style="font-family:'Space Grotesk',sans-serif;font-size:0.78rem;color:rgba(255,255,255,.7)">
+    Method: {str(geo_prov.get('method','?')).replace('_',' ')}
+    &nbsp;|&nbsp; Location precision: <span style="color:{gcolor};font-weight:700">{loc_src} ({str(gconf).upper()})</span>
+  </div>
+  <div style="font-size:0.72rem;color:rgba(255,255,255,.4);margin-top:4px">{boundary_note}</div>
+</div>""",
+            unsafe_allow_html=True,
+        )
+
+    vuln = pkg.get("vulnerability")
+    if vuln:
+        st.markdown(
+            f"""
+<div class="dbox">
+  <div class="dbox-lbl">Vulnerability Layer</div>
+  <div style="font-family:'Space Grotesk',sans-serif;font-size:0.78rem;color:rgba(255,255,255,.7)">
+    Nearby hospitals: {vuln.get('nearby_hospitals',0)}
+    &nbsp;|&nbsp; Nearby NDRF bases: {vuln.get('nearby_ndrf_bases',0)}
+  </div>
+  <div style="font-size:0.72rem;color:rgba(255,255,255,.4);margin-top:4px">
+    Demographics (age distribution, care facilities, etc.): {vuln.get('demographic_data_status','UNAVAILABLE')}
+  </div>
+</div>""",
+            unsafe_allow_html=True,
+        )
+
     if pop:
         pconf = pop.get("confidence", "unknown")
         pcolor = _CONF_COLOR.get(pconf, "#6b7280")

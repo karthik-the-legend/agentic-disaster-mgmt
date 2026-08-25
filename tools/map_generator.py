@@ -199,8 +199,9 @@ def _resource_popup_html(resource: dict, label: str) -> str:
     <div style="font-family:monospace;font-size:12px">
       <b>{label}: {resource['name'][:50]}</b><br>
       <span style="color:#444">
-        Distance: <b>{resource['distance_km']} km</b><br>
-        ETA: ~{resource['travel_time_min']} min (avg 40km/h)<br>
+        Straight-line distance: <b>{resource['distance_km']} km</b><br>
+        Est. travel time: ~{resource['travel_time_min']} min
+        (straight-line ÷ avg 40km/h — NOT road-routed, may be inaccurate)<br>
         Type: {resource['resource_type'].replace('_',' ').title()}<br>
         Operational status: <b>{status}</b> (OSM location data only, not a live feed)
       </span>

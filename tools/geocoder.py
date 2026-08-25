@@ -6,6 +6,8 @@ from geopy.geocoders import Nominatim
 from geopy.extra.rate_limiter import RateLimiter
 from geopy.exc import GeocoderTimedOut, GeocoderServiceError
 
+from config.constants import LocationSource
+
 logger = logging.getLogger(__name__)
 
 # Nominatim REQUIRES a User-Agent string that identifies your app
@@ -58,41 +60,61 @@ def geocode(location_str: str) -> Optional[tuple[float, float]]:
     Returns:
         (lat, lon) tuple or None if not found.
     """
+    coords, _source = geocode_with_source(location_str)
+    return coords
+
+
+@lru_cache(maxsize=256)
+def geocode_with_source(location_str: str) -> tuple[Optional[tuple[float, float]], LocationSource]:
+    """
+    Same as geocode(), but also reports HOW the coordinates were resolved
+    — the fallback table is a coarse city-center approximation, while a
+    live Nominatim lookup is more precise. Callers that care about
+    geospatial confidence (coordinator.py) should use this, not geocode().
+    """
     if not location_str or location_str == "Location Unknown":
-        return None
+        return None, LocationSource.UNRESOLVED
 
     loc_lower = location_str.lower().strip()
 
-    # 1. Check fallback table first (no API call)
+    # 1. Check fallback table first (no API call) — coarse city-center only
     for key, coords in FALLBACK_COORDS.items():
         if key in loc_lower:
             logger.debug(f"Geocode from fallback: {location_str} -> {coords}")
-            return coords
+            return coords, LocationSource.GEOCODED_FALLBACK
 
-    # 2. Live Nominatim lookup
+    # 2. Live Nominatim lookup — more precise
     try:
         result = _geocode_fn(location_str)
         if result:
             coords = (round(result.latitude, 4), round(result.longitude, 4))
             logger.info(f"Geocoded: '{location_str}' -> {coords}")
-            return coords
+            return coords, LocationSource.GEOCODED_LIVE
     except (GeocoderTimedOut, GeocoderServiceError) as e:
         logger.warning(f"Nominatim failed for '{location_str}': {e}")
 
     logger.warning(f"Could not geocode: '{location_str}'")
-    return None
+    return None, LocationSource.UNRESOLVED
 
 
 def enrich_incident_coordinates(incident) -> None:
     """
-    In-place geocoding: if incident has no lat/lon,
-    attempt to resolve from its location string.
+    In-place geocoding: if incident has no lat/lon, attempt to resolve
+    from its location string and record HOW it was resolved
+    (incident.location_source) so downstream geospatial confidence
+    reflects the real precision, not a flat assumption.
     Modifies the incident object directly.
     """
     if incident.lat is not None and incident.lon is not None:
-        return  # Already has coords — skip
+        # Coordinates already present — presumably source-provided (e.g.
+        # USGS epicenter) or user-supplied. Only set location_source if
+        # the caller hasn't already labeled it more specifically.
+        if incident.location_source == LocationSource.UNRESOLVED:
+            incident.location_source = LocationSource.SOURCE_PROVIDED
+        return
 
-    coords = geocode(incident.location)
+    coords, source = geocode_with_source(incident.location)
+    incident.location_source = source
     if coords:
         incident.lat = coords[0]
         incident.lon = coords[1]

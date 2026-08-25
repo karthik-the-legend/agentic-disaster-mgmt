@@ -12,8 +12,14 @@ from tools.human_review import evaluate_review_requirement
 from tools.claim_validator import validate_summary_claims
 from tools.alert_safety_gate import evaluate_broadcast_readiness
 
-from config.constants import score_to_confidence_level
-from config.schemas import IncidentReport, AlertPackage, PopulationEstimate
+from config.constants import score_to_confidence_level, ConfidenceLevel, LOCATION_SOURCE_CONFIDENCE
+from config.schemas import (
+    IncidentReport,
+    AlertPackage,
+    PopulationEstimate,
+    GeospatialProvenance,
+    VulnerabilityAssessment,
+)
 from agents.base import BaseAgent
 from agents.summarizer import SummarizerAgent
 from agents.classifier import ClassifierAgent
@@ -80,8 +86,11 @@ class CoordinatorAgent(BaseAgent):
         if incident.source_reliability is None:
             incident.apply_source_reliability()
 
-        # Step 1b: Fetch weather context (once — reused for allocation below)
+        # Step 1b: Fetch weather context (once — reused for allocation AND
+        # for the fire wind-ellipse zone below; keep the object, not just
+        # its prompt string, so wind_speed/direction survive past this step)
         weather_context = "Not available"
+        weather = None
         try:
             weather = self.weather_fetcher.fetch_for_incident(incident)
             if weather:
@@ -131,12 +140,35 @@ class CoordinatorAgent(BaseAgent):
             self.log("severity_reconcile_failed", {"error": str(e)}, level="WARNING")
 
         # Step 4: Create impact Zone (single source of truth for radius —
-        # used for both resource search and the map/geojson below)
+        # used for both resource search and the map/geojson below).
+        # Real wind data is threaded through here — previously this called
+        # zone_from_incident(incident) with no wind args at all, so the
+        # fire wind-adjusted ellipse logic that already existed in
+        # tools/zone_mapper.py could never actually trigger in the live
+        # pipeline; every fire incident silently got a plain circle.
         zone_geojson, zone_radius = {}, 10.0
         try:
-            zone_geojson, zone_radius = zone_from_incident(incident)
+            wind_speed = weather.wind_speed_kmh if weather else 0.0
+            wind_dir = weather.wind_direction_deg if weather else 0.0
+            zone_geojson, zone_radius = zone_from_incident(
+                incident, wind_direction_deg=wind_dir, wind_speed_kmh=wind_speed
+            )
             pkg.impact_zone_geojson = zone_geojson
             pkg.affected_radius_km = zone_radius
+
+            geo_params = plugin.get_geo_parameters() if plugin else {}
+            is_ellipse = geo_params.get("shape") == "ellipse" and wind_speed > 10
+            geo_confidence = LOCATION_SOURCE_CONFIDENCE.get(
+                incident.location_source, ConfidenceLevel.UNKNOWN
+            )
+            pkg.geospatial_provenance = GeospatialProvenance(
+                method="wind_adjusted_ellipse" if is_ellipse else "aeqd_circular_buffer",
+                radius_km=zone_radius,
+                shape="ellipse" if is_ellipse else "circle",
+                is_official_boundary=False,
+                location_source=incident.location_source,
+                confidence=geo_confidence,
+            )
         except Exception as e:
             self.log("zone_creation_failed", {"error": str(e)}, level="ERROR")
 
@@ -179,6 +211,24 @@ class CoordinatorAgent(BaseAgent):
             )
         except Exception as e:
             self.log("geo_step_failed", {"error": str(e)}, level="WARNING")
+
+        # Step 6a: Vulnerability layer — reports ONLY what's actually
+        # knowable from data already in this pipeline (nearby medical
+        # infrastructure). No census/demographic dataset is integrated, so
+        # this deliberately does not fabricate age-distribution or
+        # vulnerability scores; it says so explicitly instead.
+        try:
+            pkg.vulnerability = VulnerabilityAssessment(
+                nearby_hospitals=sum(
+                    1 for r in nearby_resources if r.get("resource_type") == "hospital"
+                ),
+                nearby_ndrf_bases=sum(
+                    1 for r in nearby_resources if r.get("resource_type") == "ndrf_base"
+                ),
+                demographic_data_available=False,
+            )
+        except Exception as e:
+            self.log("vulnerability_assessment_failed", {"error": str(e)}, level="WARNING")
 
         # Step 6b: Population estimate — always an approximation, never
         # census-quality; ships with method/confidence/error-margin attached.
@@ -258,8 +308,11 @@ class CoordinatorAgent(BaseAgent):
             pkg.confidence.classification_confidence = (
                 score_to_confidence_level(classification.confidence) if classification else None
             ) or pkg.confidence.classification_confidence
-            pkg.confidence.geospatial_confidence = (
-                score_to_confidence_level(0.7) if incident.has_coordinates() else score_to_confidence_level(None)
+            # Reflects HOW coordinates were resolved (source-provided
+            # epicenter vs. a coarse fallback-table city-center guess),
+            # not a flat assumption that any coordinates = decent confidence.
+            pkg.confidence.geospatial_confidence = LOCATION_SOURCE_CONFIDENCE.get(
+                incident.location_source, ConfidenceLevel.UNKNOWN
             )
             if pkg.population_estimate:
                 pkg.confidence.population_confidence = pkg.population_estimate.confidence

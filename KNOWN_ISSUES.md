@@ -1,5 +1,5 @@
 # Known Issues & Limitations
-*Last updated: V2 Phase 4 (RAG evidence thresholds, reranking, citations)*
+*Last updated: V2 Phase 5 (geospatial modularization, provenance, vulnerability)*
 
 ## What this system is — and isn't
 ADMS is **human-in-the-loop disaster decision support**, not an autonomous
@@ -126,7 +126,47 @@ the mechanics.
   includes `source_tier`, `source_reliability`, `status`, and
   `human_verified`, enabling the reliability-aware reranking above.
 
-## Known gaps — not yet implemented (V2 Phase 5+)
+## V2 Phase 5 — implemented
+- **Fixed a real bug**: fire incidents were supposed to get a wind-adjusted
+  elliptical impact zone (`tools/zone_mapper.py::create_wind_ellipse`
+  already existed), but `coordinator.py` called `zone_from_incident(incident)`
+  with no wind arguments at all — the live `WeatherContext` fetched earlier
+  in the same pipeline run was discarded after being turned into a prompt
+  string. Every fire incident silently got a plain circle instead. Fixed
+  and verified: a mocked 45km/h wind now correctly produces
+  `geospatial_provenance.method == "wind_adjusted_ellipse"`.
+- **Geospatial modularization**: `tools/geo_utils.py` and
+  `tools/zone_mapper.py` each independently implemented `create_buffer_zone`
+  (identical AEQD-projection logic) — `langchain_tools.py` used one copy,
+  everything else used the other, with no guarantee they'd stay in sync.
+  Consolidated into one implementation in `geo_utils.py`. Also removed a
+  second, unused `RADIUS_MAP`/`get_impact_radius_km()` in `geo_utils.py`
+  that duplicated (and could drift from) each `DisasterPlugin`'s
+  `get_geo_parameters()` — and listed default radii for cyclone/tsunami/
+  landslide, disaster types with no working plugin yet, implying support
+  that doesn't actually exist.
+- **Location-source tracking**: `IncidentReport.location_source` now
+  records HOW coordinates were resolved (source-provided epicenter vs.
+  live Nominatim geocode vs. coarse fallback-table city-center vs.
+  unresolved), and `geospatial_confidence` is derived from this instead
+  of a flat "0.7 if any coordinates exist" assumption.
+- **`GeospatialProvenance`** on every `AlertPackage`: method, shape,
+  radius, location precision, and an explicit `is_official_boundary`
+  flag (always `False` in this system — nothing here sources an official
+  hazard boundary) — rendered on the dashboard.
+- **Honest vulnerability layer** (`VulnerabilityAssessment`): reports only
+  what's actually derivable (nearby hospital/NDRF-base counts) and
+  explicitly labels demographic/age-distribution data `UNAVAILABLE` rather
+  than fabricating plausible-looking percentages — this system has no
+  census dataset integrated.
+- **Resource-discovery honesty**: `travel_time_min` is straight-line
+  distance ÷ an assumed average speed, not a road-routing engine — this
+  was already noted in a code comment but not in the popup text or the
+  data itself. Added `travel_time_is_routed_estimate: False` to every
+  resource result and reworded the map popup to say "NOT road-routed,
+  may be inaccurate" explicitly.
+
+## Known gaps — not yet implemented (V2 Phase 6+)
 - No audit-log persistence (structured JSON logs exist per agent call, and
   incident timelines are now tracked in-memory, but nothing is written to a
   queryable, durable audit trail yet).

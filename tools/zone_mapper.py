@@ -7,46 +7,15 @@ import pyproj
 from config.constants import DisasterType
 from config.schemas import IncidentReport
 from config.plugin_registry import get_plugin
+# Single source of truth for the AEQD circular buffer — this used to be
+# duplicated here and in tools/geo_utils.py (langchain_tools.py imported
+# the geo_utils copy while everything else used this one; they could
+# silently drift apart). Consolidated into geo_utils.py since it has no
+# project-internal dependencies of its own.
+from tools.geo_utils import create_buffer_zone  # noqa: F401 (re-exported for callers of this module)
 
 
 logger = logging.getLogger(__name__)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# CORE: Accurate buffer zone using azimuthal equidistant projection
-# ─────────────────────────────────────────────────────────────────────────────
-
-
-def create_buffer_zone(lat: float, lon: float, radius_km: float) -> dict:
-    """
-    Create an accurate circular buffer zone using AEQD projection.
-
-    Unlike simple degree-based buffers, this is accurate to within 0.1%
-    at any latitude. Uses the azimuthal equidistant CRS centred on the
-    incident point.
-
-    Args:
-        lat: Incident latitude (WGS84)
-        lon: Incident longitude (WGS84)
-        radius_km: Impact radius in kilometres
-
-    Returns:
-        GeoJSON dict (Polygon type, EPSG:4326)
-    """
-    aeqd_crs = pyproj.CRS(
-        f"+proj=aeqd +lat_0={lat} +lon_0={lon} " f"+x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs"
-    )
-    wgs84 = pyproj.CRS("EPSG:4326")
-
-    to_aeqd = pyproj.Transformer.from_crs(wgs84, aeqd_crs, always_xy=True).transform
-    to_wgs84 = pyproj.Transformer.from_crs(aeqd_crs, wgs84, always_xy=True).transform
-
-    point_aeqd = shapely_transform(to_aeqd, Point(lon, lat))
-    circle_aeqd = point_aeqd.buffer(radius_km * 1000)  # km -> metres
-    circle_wgs84 = shapely_transform(to_wgs84, circle_aeqd)
-
-    logger.debug(f"Zone: ({lat:.4f},{lon:.4f}) r={radius_km}km")
-    return mapping(circle_wgs84)
 
 
 def create_wind_ellipse(

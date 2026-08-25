@@ -49,30 +49,14 @@ def create_buffer_zone(
     return mapping(circle_wgs84)  # Returns GeoJSON dict
 
 
-def get_impact_radius_km(disaster_type: str, magnitude: float = 5.0) -> float:
-    """
-    Determine appropriate impact radius for a given disaster type.
-
-    Args:
-        disaster_type: "flood", "earthquake", "fire", etc.
-        magnitude: Used for earthquake radius calculation.
-
-    Returns:
-        Radius in kilometres.
-    """
-    RADIUS_MAP = {
-        "flood": 15.0,
-        "fire": 8.0,
-        "cyclone": 100.0,
-        "tsunami": 50.0,
-        "landslide": 5.0,
-        "unknown": 10.0,
-    }
-    if disaster_type == "earthquake":
-        # Empirical formula: radius grows with magnitude
-        return max(5.0, magnitude * 15.0)
-
-    return RADIUS_MAP.get(disaster_type, 10.0)
+# NOTE: disaster-type default radii live in each DisasterPlugin's
+# get_geo_parameters() (agents/plugins/*.py), not here. A second,
+# unused RADIUS_MAP used to live in this module too — including entries
+# for cyclone/tsunami/landslide, which have no plugin implementation yet
+# (see config/plugin_registry.py) — and could silently drift out of sync
+# with the plugin values, or imply support for disaster types that don't
+# actually have working plugins/tests. Removed; use get_plugin(type)
+# .get_geo_parameters()["default_radius_km"] instead.
 
 
 # ─────────────────────────────────────────────────────────

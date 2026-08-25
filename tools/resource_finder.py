@@ -136,7 +136,13 @@ def _query_nearest(
                 "lat": round(row.geometry.y, 4),
                 "lon": round(row.geometry.x, 4),
                 "distance_km": dist,
+                # Straight-line distance / an assumed average speed — NOT a
+                # road-routing engine. No road-network/accessibility data is
+                # integrated in this system, so this can be wildly wrong
+                # wherever the direct path isn't drivable (rivers, terrain,
+                # a damaged road from the disaster itself). See item 30.
                 "travel_time_min": travel_min,
+                "travel_time_is_routed_estimate": False,
                 "resource_type": resource_type,
                 # OSM data is a map of facility locations, not a live
                 # availability feed — never assume a mapped facility is

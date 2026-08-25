@@ -126,6 +126,25 @@ class ConfidenceLevel(str, Enum):
     UNKNOWN = "unknown"
 
 
+# ── GEOSPATIAL PROVENANCE (V2 Phase 5) ───────────────────────
+# Tracks HOW an incident's coordinates were resolved — a source-provided
+# epicenter (USGS) is far more trustworthy than a rough fallback-table
+# city-center lookup, and the dashboard/map should say which one it is.
+class LocationSource(str, Enum):
+    SOURCE_PROVIDED = "source_provided"  # e.g. USGS epicenter, exact
+    GEOCODED_LIVE = "geocoded_live"  # live Nominatim lookup
+    GEOCODED_FALLBACK = "geocoded_fallback"  # static city-center table, coarse
+    UNRESOLVED = "unresolved"  # no coordinates could be determined
+
+
+LOCATION_SOURCE_CONFIDENCE: dict[LocationSource, ConfidenceLevel] = {
+    LocationSource.SOURCE_PROVIDED: ConfidenceLevel.HIGH,
+    LocationSource.GEOCODED_LIVE: ConfidenceLevel.MODERATE,
+    LocationSource.GEOCODED_FALLBACK: ConfidenceLevel.LOW,
+    LocationSource.UNRESOLVED: ConfidenceLevel.UNKNOWN,
+}
+
+
 def score_to_confidence_level(score: Optional[float]) -> ConfidenceLevel:
     """Map a 0.0-1.0 numeric confidence into a calibrated qualitative label."""
     if score is None:

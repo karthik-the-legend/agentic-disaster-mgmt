@@ -9,6 +9,7 @@ from config.constants import (
     IncidentStatus,
     SourceTier,
     ConfidenceLevel,
+    LocationSource,
     get_source_reliability,
 )
 
@@ -60,6 +61,7 @@ class IncidentReport(BaseModel):
     correlated_incident_ids: list[str] = Field(default_factory=list)
     timeline: list[TimelineEvent] = Field(default_factory=list)
     has_source_conflict: bool = False
+    location_source: LocationSource = LocationSource.UNRESOLVED
 
     model_config = {"use_enum_values": True}
 
@@ -145,6 +147,44 @@ class ConfidenceBreakdown(BaseModel):
     resource_confidence: ConfidenceLevel = ConfidenceLevel.UNKNOWN
 
 
+class GeospatialProvenance(BaseModel):
+    """
+    Explains HOW an impact zone was derived, so it's never confused with
+    an official hazard boundary. See tools/zone_mapper.py / geo_utils.py —
+    every zone in this system is a geometric approximation (circle or
+    wind-adjusted ellipse), never a scientifically validated hazard model,
+    unless is_official_boundary is explicitly True (nothing in this
+    codebase currently sources an official boundary).
+    """
+
+    method: str
+    radius_km: float
+    shape: str
+    is_official_boundary: bool = False
+    location_source: LocationSource = LocationSource.UNRESOLVED
+    confidence: ConfidenceLevel = ConfidenceLevel.UNKNOWN
+
+
+class VulnerabilityAssessment(BaseModel):
+    """
+    Population vulnerability reporting, kept strictly honest: this system
+    has no census, age-distribution, or care-facility registry data
+    source integrated — only hospital/NDRF-base locations from OSM.
+    Fabricating elderly/children percentages or vulnerability scores with
+    no data behind them would violate the core "never fabricate" rule, so
+    this reports only what's actually derivable and explicitly labels the
+    rest unavailable rather than inventing plausible-looking numbers.
+    """
+
+    nearby_hospitals: int = 0
+    nearby_ndrf_bases: int = 0
+    demographic_data_available: bool = False
+    demographic_data_status: str = (
+        "UNAVAILABLE — no census or demographic dataset is integrated in this system"
+    )
+    notes: list[str] = []
+
+
 class RAGCitation(BaseModel):
     """
     Traceable reference to one piece of retrieved evidence used (or
@@ -195,6 +235,7 @@ class AlertPackage(BaseModel):
     affected_radius_km: float = 10.0
     impact_zone_geojson: Optional[dict] = None
     impact_zone_is_estimate: bool = True
+    geospatial_provenance: Optional[GeospatialProvenance] = None
     map_html: Optional[str] = None
     pipeline_start: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     pipeline_duration_seconds: Optional[float] = None
@@ -213,6 +254,9 @@ class AlertPackage(BaseModel):
     # ── RAG evidence (V2 Phase 4) ─────────────────────────────
     rag_citations: list[RAGCitation] = []
     rag_confidence: ConfidenceLevel = ConfidenceLevel.UNKNOWN
+
+    # ── Vulnerability layer (V2 Phase 5) ──────────────────────
+    vulnerability: Optional[VulnerabilityAssessment] = None
 
     # ── Alert safety gate (V2 Phase 3) ────────────────────────
     # broadcast_ready is a documented, inspectable fact, not just an
