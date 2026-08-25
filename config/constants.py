@@ -179,3 +179,12 @@ TEMPERATURE = 0.1
 # No external dependency should be able to hang the pipeline indefinitely.
 LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
 HTTP_FETCH_TIMEOUT_SECONDS = float(os.getenv("HTTP_FETCH_TIMEOUT_SECONDS", "15"))
+
+# ── API SECURITY (V2 Phase 8) ─────────────────────────────────
+# All optional / backward-compatible: unset by default so a local or
+# demo deployment keeps working exactly as before. Set these to lock
+# down a real deployment.
+ADMS_API_KEY = os.getenv("ADMS_API_KEY") or None
+_cors_env = os.getenv("CORS_ALLOWED_ORIGINS", "").strip()
+CORS_ALLOWED_ORIGINS = [o.strip() for o in _cors_env.split(",") if o.strip()] or ["*"]
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "20"))

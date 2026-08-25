@@ -1,0 +1,14 @@
+.venv/
+.git/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.streamlit/
+data/chroma_db/
+data/news_cache.json
+data/hospitals.geojson
+.env
+screenshots/
+notebooks/
+*.md

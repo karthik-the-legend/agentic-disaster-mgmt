@@ -1,5 +1,5 @@
 # Known Issues & Limitations
-*Last updated: V2 Phase 7 (review queue, dashboard filters, expert mode)*
+*Last updated: V2 Phase 8 (API security, secret handling, Docker)*
 
 ## What this system is — and isn't
 ADMS is **human-in-the-loop disaster decision support**, not an autonomous
@@ -227,7 +227,73 @@ the mechanics.
   — classic "patch where it's used, not where it's defined." Fixed by
   patching `IncidentStore` at every actual construction site.
 
-## Known gaps — not yet implemented (V2 Phase 8+)
+## V2 Phase 8 — implemented
+- **Optional API-key auth**: `ADMS_API_KEY`, if set, requires a matching
+  `X-API-Key` header on every mutating endpoint (`/process`,
+  `/ingest/poll`, `/incidents/{id}/review`). Unset by default — a local
+  or demo deployment keeps working exactly as before. Verified: gates
+  return 401 before the handler runs (checked ahead of a 404 for an
+  unknown incident id, confirming the dependency actually short-circuits).
+- **Rate limiting**: `tools/rate_limiter.py`, a simple in-memory
+  per-client-IP sliding window (default 20/min via `RATE_LIMIT_PER_MINUTE`),
+  applied to `/process` and `/ingest/poll` — the two endpoints that
+  trigger real, metered LLM API calls. In-memory / per-process only; a
+  multi-worker deployment would need a shared store (Redis) instead —
+  not implemented here, flagged as a real limitation, not silently assumed
+  away.
+- **Configurable CORS**: `CORS_ALLOWED_ORIGINS` (comma-separated). Unset
+  still allows all origins (logged as a warning) to keep local/demo
+  deployments working; set it to lock down anything else.
+- **Sanitized error responses**: three endpoints were echoing raw
+  exception text (`detail=f"...{e}"`) back to API clients. NewsAPI and
+  OpenWeatherMap keys are passed as URL query parameters
+  (`tools/news_fetcher.py`, `tools/weather_fetcher.py`), and a connection
+  error's string representation can include the full request URL — so an
+  unhandled fetch failure could have leaked a key to any client that
+  triggered a 500. Full detail still goes to the server log; the client
+  now gets a generic message.
+- **Graceful shutdown**: an `on_shutdown` handler closes every active
+  WebSocket connection cleanly (code 1001) instead of leaving clients on
+  a hard-reset connection when the process receives SIGTERM.
+- **`/health` hardened as a real liveness probe**: confirmed it makes no
+  outbound network calls of its own — a health check depending on
+  external services (Groq/NewsAPI/OWM/USGS) would make it slow or flaky
+  for reasons unrelated to whether this process is actually up. Now also
+  reports `groq_configured`, `auth_enabled`, `rate_limit_per_minute`.
+- **Docker actually exists now**: `Dockerfile`, `docker-compose.yml`,
+  `.dockerignore`, and `.env.example` were referenced throughout the
+  README's Quick Start (`docker compose up -d`, `cp .env.example .env`)
+  but none of these files existed in the repo — that Quick Start could
+  never have worked. Built, and the image build itself surfaced two more
+  real bugs (see below).
+- **Two real bugs found while verifying the Docker build** (not
+  hypothetical — the build failed until these were fixed):
+  1. `torch` (a `sentence-transformers` dependency used only for local
+     CPU embeddings) defaults to a CUDA-enabled wheel on Linux via plain
+     PyPI, pulling ~2GB of unused NVIDIA libraries as its own transitive
+     dependencies. Fixed via `--extra-index-url
+     https://download.pytorch.org/whl/cpu`, confirmed installing
+     `torch==2.13.0+cpu` instead.
+  2. The first `requirements-lock.txt` (generated via `pip freeze` on
+     the local long-lived dev venv) pinned `langchain-core==0.2.38`
+     alongside `langchain-classic==1.0.3` — mutually unsatisfiable
+     (`langchain-classic` requires `langchain-core>=1.2.19`). The build
+     failed with `ResolutionImpossible`. This is exactly the kind of
+     "works on my machine because of installation history, not because
+     it's a coherent dependency set" trap a lock file is supposed to
+     prevent. Regenerated from a genuinely clean `pip install -r
+     requirements.txt` inside the actual Docker build instead of
+     freezing the existing dev venv — see requirements-lock.txt's header
+     comment for the regeneration procedure.
+- **Fixed a real doc/code mismatch**: the README's API-keys table and
+  tech-stack table both still said `OPENAI_API_KEY` / "OpenAI GPT-4o-mini"
+  and "text-embedding-3-small" — the code has used Groq
+  (`llama-3.1-8b-instant` / `llama-3.3-70b-versatile`) and local
+  sentence-transformers embeddings (`all-MiniLM-L6-v2`) the entire time
+  this audit has been looking at it. This was flagged during the Phase 1
+  audit but not corrected until now.
+
+## Known gaps — not yet implemented (V2 Phase 9+)
 - No audit-log persistence (structured JSON logs exist per agent call, and
   incident timelines are now tracked in-memory, but nothing is written to a
   queryable, durable audit trail yet).

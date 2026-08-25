@@ -8,15 +8,17 @@ import os
 # Fix for Streamlit Cloud / any deployment environment
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from agents.coordinator import CoordinatorAgent
+from config.constants import ADMS_API_KEY, CORS_ALLOWED_ORIGINS, RATE_LIMIT_PER_MINUTE
 from config.schemas import IncidentReport
 from tools.incident_store import IncidentStore
 from tools.normalizer import normalize
 from tools.map_generator import generate_incident_map
+from tools.rate_limiter import RateLimiter
 from tools.zone_mapper import zone_from_incident
 from tools.resource_finder import find_nearest_resources
 
@@ -33,9 +35,14 @@ app = FastAPI(
     version="1.0.0",
 )
 
+if CORS_ALLOWED_ORIGINS == ["*"]:
+    logger.warning(
+        "CORS_ALLOWED_ORIGINS not set — allowing all origins. Fine for a "
+        "local/demo deployment; set CORS_ALLOWED_ORIGINS for anything else."
+    )
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -47,6 +54,35 @@ store = IncidentStore()
 # In-memory cache: incident_id → AlertPackage dict
 # NOTE: In production, replace with Redis
 _package_cache: dict[str, dict] = {}
+
+# ─── Security (V2 Phase 8, all optional — see .env.example) ──────────────────
+_rate_limiter = RateLimiter(RATE_LIMIT_PER_MINUTE)
+
+
+async def require_api_key(x_api_key: Optional[str] = Header(default=None)):
+    """
+    No-op unless ADMS_API_KEY is configured — keeps a local/demo
+    deployment working exactly as before. Set ADMS_API_KEY to require a
+    matching X-API-Key header on mutating endpoints.
+    """
+    if ADMS_API_KEY is None:
+        return
+    if x_api_key != ADMS_API_KEY:
+        raise HTTPException(status_code=401, detail="Missing or invalid X-API-Key header")
+
+
+async def enforce_rate_limit(request: Request):
+    """
+    Per-client-IP sliding-window limit on endpoints that trigger real LLM
+    API calls (see tools/rate_limiter.py for why this matters beyond abuse
+    prevention: cost/quota, not just load).
+    """
+    client_key = request.client.host if request.client else "unknown"
+    if not _rate_limiter.allow(client_key):
+        raise HTTPException(
+            status_code=429,
+            detail=f"Rate limit exceeded ({RATE_LIMIT_PER_MINUTE}/min). Try again shortly.",
+        )
 
 
 # ─── WebSocket Connection Manager ────────────────────────────────────────────
@@ -72,6 +108,16 @@ class ConnectionManager:
                 dead.append(ws)
         for ws in dead:
             self.disconnect(ws)
+
+    async def close_all(self):
+        """Graceful shutdown: close every active WS connection cleanly
+        instead of letting the process exit out from under them."""
+        for ws in list(self.active):
+            try:
+                await ws.close(code=1001)  # 1001 = "going away"
+            except Exception:
+                pass
+        self.active = []
 
 
 manager = ConnectionManager()
@@ -141,12 +187,24 @@ async def root():
 
 @app.get("/health")
 async def health():
+    """
+    Liveness/readiness probe. Deliberately makes no outbound network calls
+    of its own (Groq/NewsAPI/OWM/USGS reachability) — a health check that
+    depends on external services is itself a reliability risk, and would
+    make this endpoint slow or flaky for reasons unrelated to whether this
+    process is actually up. `groq_configured` reports config presence only.
+    """
+    from config.constants import GROQ_API_KEY
+
     return {
         "status": "ok",
         "agents_ready": True,
+        "groq_configured": bool(GROQ_API_KEY),
         "incidents_stored": store.count(),
         "incidents_cached": len(_package_cache),
         "ws_connections": len(manager.active),
+        "auth_enabled": ADMS_API_KEY is not None,
+        "rate_limit_per_minute": RATE_LIMIT_PER_MINUTE,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -226,15 +284,17 @@ async def get_incident_map(incident_id: str):
             map_html = generate_incident_map(incident, zone, resources, radius)
             pkg["map_html"] = map_html
         except Exception as e:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Map generation failed: {e}",
-            )
+            # Never echo the raw exception to the client: several fetchers
+            # (news, weather) pass API keys as URL query params, and a
+            # connection-error message can include the full request URL.
+            # Full detail goes to the server log only.
+            logger.error(f"/incidents/{incident_id}/map generation error: {e}")
+            raise HTTPException(status_code=500, detail="Map generation failed")
 
     return {"incident_id": incident_id, "map_html": map_html}
 
 
-@app.post("/incidents/{incident_id}/review")
+@app.post("/incidents/{incident_id}/review", dependencies=[Depends(require_api_key)])
 async def submit_review_decision(incident_id: str, req: ReviewDecisionRequest):
     """
     Record a human review decision. This is the ONLY way
@@ -299,7 +359,10 @@ async def submit_review_decision(incident_id: str, req: ReviewDecisionRequest):
     }
 
 
-@app.post("/process")
+@app.post(
+    "/process",
+    dependencies=[Depends(require_api_key), Depends(enforce_rate_limit)],
+)
 async def process_incident(req: ProcessRequest):
     """
     Run a raw text alert through the full agent pipeline.
@@ -324,8 +387,10 @@ async def process_incident(req: ProcessRequest):
     try:
         pkg = await coordinator.process_incident(incident)
     except Exception as e:
+        # See the map-generation handler above: never echo raw exception
+        # text to the client — it can contain API keys embedded in URLs.
         logger.error(f"/process pipeline error: {e}")
-        raise HTTPException(status_code=500, detail=f"Pipeline error: {e}")
+        raise HTTPException(status_code=500, detail="Pipeline error — see server logs")
 
     if not pkg:
         raise HTTPException(
@@ -347,7 +412,10 @@ async def process_incident(req: ProcessRequest):
     return {k: v for k, v in pkg_dict.items() if k != "map_html"}
 
 
-@app.post("/ingest/poll")
+@app.post(
+    "/ingest/poll",
+    dependencies=[Depends(require_api_key), Depends(enforce_rate_limit)],
+)
 async def ingest_poll(
     sources: Optional[str] = None,
     max_incidents: int = 5,
@@ -373,7 +441,7 @@ async def ingest_poll(
         deduped = agg.poll(sources=source_list)
     except Exception as e:
         logger.error(f"/ingest/poll aggregation error: {e}")
-        raise HTTPException(status_code=502, detail=f"Source polling failed: {e}")
+        raise HTTPException(status_code=502, detail="Source polling failed — see server logs")
 
     to_process = deduped[: max(0, max_incidents)]
 
@@ -415,3 +483,14 @@ async def websocket_live(ws: WebSocket):
             )
     except WebSocketDisconnect:
         manager.disconnect(ws)
+
+
+@app.on_event("shutdown")
+async def on_shutdown():
+    """
+    Graceful shutdown: close active WebSocket connections cleanly instead
+    of leaving clients hanging on a reset connection when the process
+    receives SIGTERM (e.g. a container orchestrator stopping this pod).
+    """
+    logger.info(f"Shutting down — closing {len(manager.active)} active WS connections")
+    await manager.close_all()

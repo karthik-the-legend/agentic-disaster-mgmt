@@ -91,9 +91,9 @@ ChromaDB Vectors ────→ Alert Generator
 
 | Category | Technology |
 |---|---|
-| LLM | OpenAI GPT-4o-mini / GPT-4o |
+| LLM | Groq (llama-3.1-8b-instant / llama-3.3-70b-versatile) |
 | Agent Framework | LangChain + Custom BaseAgent |
-| Vector Store | ChromaDB + text-embedding-3-small |
+| Vector Store | ChromaDB + local sentence-transformers (all-MiniLM-L6-v2) |
 | Geospatial | GeoPandas, Folium, Shapely, PyProj |
 | API | FastAPI + WebSocket |
 | Dashboard | Streamlit |
@@ -133,10 +133,36 @@ streamlit run ui/dashboard.py --server.port 8501
 
 | Key | Free Tier | Register At |
 |---|---|---|
-| `OPENAI_API_KEY` | $5 trial credit | [platform.openai.com](https://platform.openai.com) |
+| `GROQ_API_KEY` | Free tier (llama-3.1/3.3) | [console.groq.com](https://console.groq.com) |
 | `NEWS_API_KEY` | 100 req/day | [newsapi.org](https://newsapi.org) |
 | `WEATHER_API_KEY` | 60 req/min | [openweathermap.org](https://openweathermap.org) |
 | `USGS_API_URL` | Free, no key | [earthquake.usgs.gov](https://earthquake.usgs.gov) |
+
+See [.env.example](.env.example) for the full list, including optional
+API auth/rate-limiting/CORS settings (see "🔒 Deployment security" below).
+
+---
+
+## 🔒 Deployment security (V2 Phase 8)
+
+All of the following are **optional** and unset by default, so a local or
+demo deployment keeps working exactly as before:
+
+- **`ADMS_API_KEY`** — if set, every mutating endpoint (`/process`,
+  `/ingest/poll`, `/incidents/{id}/review`) requires a matching
+  `X-API-Key` header. Read-only endpoints (`/health`, `/incidents`, …)
+  are never gated.
+- **`RATE_LIMIT_PER_MINUTE`** (default 20) — per-client-IP sliding-window
+  limit on `/process` and `/ingest/poll`, the two endpoints that trigger
+  real LLM API calls. In-memory, per-process — a multi-worker deployment
+  would need a shared store (Redis) instead; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+- **`CORS_ALLOWED_ORIGINS`** — comma-separated allowlist. Unset allows
+  all origins (fine for a local/demo setup); set it for anything else.
+
+The API also closes cleanly on shutdown (closes active WebSocket
+connections rather than dropping them) and `/health` never makes an
+outbound network call itself, so it stays fast and reliable as a
+liveness/readiness probe.
 
 ---
 
