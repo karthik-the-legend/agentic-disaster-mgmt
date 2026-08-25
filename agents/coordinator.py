@@ -9,6 +9,8 @@ from tools.resource_finder import find_nearest_resources
 from tools.map_generator import generate_incident_map
 from tools.severity_engine import reconcile_severity
 from tools.human_review import evaluate_review_requirement
+from tools.claim_validator import validate_summary_claims
+from tools.alert_safety_gate import evaluate_broadcast_readiness
 
 from config.constants import score_to_confidence_level
 from config.schemas import IncidentReport, AlertPackage, PopulationEstimate
@@ -185,6 +187,19 @@ class CoordinatorAgent(BaseAgent):
         except Exception as e:
             self.log("population_estimate_failed", {"error": str(e)}, level="WARNING")
 
+        # Step 6c: Claim validation — numeric claims (casualty/impact
+        # figures) in the AI summary must be traceable to the source text
+        # or the system's own labeled population estimate, never invented.
+        try:
+            pkg.claim_validation = validate_summary_claims(summary, incident, pkg.population_estimate)
+            if not pkg.claim_validation.supported:
+                incident.add_timeline_event(
+                    "unsupported_claims_detected",
+                    f"Numbers not found in source text: {pkg.claim_validation.unsupported_numbers}",
+                )
+        except Exception as e:
+            self.log("claim_validation_failed", {"error": str(e)}, level="WARNING")
+
         # Step 7: Generate Map
         try:
             pkg.map_html = generate_incident_map(
@@ -197,22 +212,29 @@ class CoordinatorAgent(BaseAgent):
             self.log("map_generation_failed", {"error": str(e)}, level="ERROR")
 
         # Step 8: Generate alerts (always DRAFT — this pipeline never
-        # auto-broadcasts; see AlertPackage.ai_disclaimer)
+        # auto-broadcasts; see AlertPackage.ai_disclaimer and Step 9c below)
+        effective_severity = (
+            pkg.severity_assessment.final_severity if pkg.severity_assessment else None
+        )
         try:
-            alerts = self.alert_gen.generate(incident, summary, classification, pkg.resources)
+            alerts = self.alert_gen.generate(
+                incident, summary, classification, pkg.resources,
+                effective_severity=effective_severity,
+            )
             pkg.alert_sms = alerts.get("alert_sms", "")
             pkg.alert_social = alerts.get("alert_social", "")
             pkg.alert_official = alerts.get("alert_official", "")
         except Exception as e:
             self.log("alert_gen_failed", {"error": str(e)}, level="ERROR")
-            fallback = self.alert_gen._fallback_alerts(incident)
+            fallback = self.alert_gen._fallback_alerts(incident, effective_severity=effective_severity)
             pkg.alert_sms = fallback["alert_sms"]
 
         # Step 9: Human review gate — deterministic, evaluated last so it can
         # see classification, severity reconciliation, and population impact.
         try:
             review = evaluate_review_requirement(
-                incident, classification, pkg.severity_assessment, pkg.population_estimate
+                incident, classification, pkg.severity_assessment,
+                pkg.population_estimate, pkg.claim_validation,
             )
             pkg.requires_human_review = bool(review.reasons)
             pkg.review_reasons = review.reasons
@@ -243,6 +265,16 @@ class CoordinatorAgent(BaseAgent):
                 pkg.confidence.resource_confidence = score_to_confidence_level(0.6)
         except Exception as e:
             self.log("confidence_breakdown_failed", {"error": str(e)}, level="WARNING")
+
+        # Step 9c: Alert safety gate — formalizes "never auto-broadcast".
+        # broadcast_ready can only be True once a human has explicitly set
+        # incident.human_verified; nothing in this pipeline sets that itself.
+        try:
+            pkg.broadcast_ready, pkg.broadcast_blockers = evaluate_broadcast_readiness(pkg, incident)
+        except Exception as e:
+            self.log("broadcast_gate_failed", {"error": str(e)}, level="WARNING")
+            pkg.broadcast_ready = False
+            pkg.broadcast_blockers = ["GATE_EVALUATION_FAILED"]
 
         # Step 10: Store enriched incident in ChromaDB
         try:

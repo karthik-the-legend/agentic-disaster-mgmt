@@ -29,16 +29,17 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
-from config.constants import SEVERITY_ORDER, Severity, get_source_reliability
+from config.constants import SEVERITY_ORDER, IncidentStatus, Severity, get_source_reliability
 from config.schemas import IncidentReport
 from tools.geo_utils import haversine_distance_km
-from tools.incident_lifecycle import confirm_from_corroboration
+from tools.incident_lifecycle import confirm_from_corroboration, transition_status
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_TIME_WINDOW_HOURS = 6
 DEFAULT_DISTANCE_KM = 50.0
 DEFAULT_TEXT_SIMILARITY_THRESHOLD = 0.35
+SEVERITY_CONFLICT_GAP = 2  # SEVERITY_ORDER levels apart to count as a real conflict
 
 _STOPWORDS = {
     "the", "a", "an", "in", "on", "at", "of", "for", "and", "or", "to",
@@ -110,11 +111,15 @@ def merge_incidents(primary: IncidentReport, duplicate: IncidentReport) -> Incid
     the max of both (more conservative), correlated_incident_ids tracks
     everything that was folded in.
     """
-    merged_severity = (
-        primary.severity
-        if SEVERITY_ORDER[Severity(primary.severity)] >= SEVERITY_ORDER[Severity(duplicate.severity)]
-        else duplicate.severity
-    )
+    primary_rank = SEVERITY_ORDER[Severity(primary.severity)]
+    duplicate_rank = SEVERITY_ORDER[Severity(duplicate.severity)]
+    merged_severity = primary.severity if primary_rank >= duplicate_rank else duplicate.severity
+
+    # A gap of 1 level (e.g. HIGH vs MEDIUM) is normal cross-source noise.
+    # A gap of 2+ (e.g. LOW vs CRITICAL) is a real disagreement worth
+    # surfacing explicitly rather than silently resolving by taking the max.
+    if abs(primary_rank - duplicate_rank) >= SEVERITY_CONFLICT_GAP:
+        primary.has_source_conflict = True
 
     merged_sources = list(dict.fromkeys([*primary.sources, *duplicate.sources, duplicate.source]))
     merged_correlated = list(
@@ -126,12 +131,13 @@ def merge_incidents(primary: IncidentReport, duplicate: IncidentReport) -> Incid
     primary.correlated_incident_ids = merged_correlated
     if not primary.has_coordinates() and duplicate.has_coordinates():
         primary.lat, primary.lon = duplicate.lat, duplicate.lon
-    primary.add_timeline_event(
-        "merged_duplicate",
-        f"Merged report from '{duplicate.source}' (id={duplicate.id}) as corroborating source.",
-    )
+    detail = f"Merged report from '{duplicate.source}' (id={duplicate.id}) as corroborating source."
+    if primary.has_source_conflict:
+        detail += f" SEVERITY CONFLICT: {primary.source}={primary_rank} vs {duplicate.source}={duplicate_rank}."
+    primary.add_timeline_event("merged_duplicate", detail)
     logger.info(
         f"Merged incident {duplicate.id} ({duplicate.source}) into {primary.id} ({primary.source})"
+        f"{' [SEVERITY CONFLICT]' if primary.has_source_conflict else ''}"
     )
     return primary
 
@@ -179,7 +185,20 @@ def deduplicate(
         canonical = group[0]
         for dup in group[1:]:
             canonical = merge_incidents(canonical, dup)
-        confirm_from_corroboration(canonical, source_count=len(set(canonical.sources) or {canonical.source}))
+
+        if canonical.has_source_conflict:
+            # Do NOT auto-confirm on unresolved disagreement between
+            # sources — surface it as CONFLICTING and require review,
+            # per "never let the pipeline silently pick a winner". Every
+            # incident entering deduplicate() starts at DETECTED (no
+            # persistence layer feeds prior status in yet), so DETECTED ->
+            # VALIDATING -> CONFLICTING is always a valid transition here.
+            transition_status(canonical, IncidentStatus.VALIDATING, reason="dedup merge")
+            transition_status(
+                canonical, IncidentStatus.CONFLICTING, reason="unresolved severity disagreement between sources"
+            )
+        else:
+            confirm_from_corroboration(canonical, source_count=len(set(canonical.sources) or {canonical.source}))
         merged.append(canonical)
 
     return merged

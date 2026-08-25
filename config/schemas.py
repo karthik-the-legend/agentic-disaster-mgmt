@@ -59,6 +59,7 @@ class IncidentReport(BaseModel):
     # same underlying event and were merged into this one.
     correlated_incident_ids: list[str] = Field(default_factory=list)
     timeline: list[TimelineEvent] = Field(default_factory=list)
+    has_source_conflict: bool = False
 
     model_config = {"use_enum_values": True}
 
@@ -144,6 +145,21 @@ class ConfidenceBreakdown(BaseModel):
     resource_confidence: ConfidenceLevel = ConfidenceLevel.UNKNOWN
 
 
+class ClaimValidationResult(BaseModel):
+    """
+    Deterministic check that numeric claims in AI-generated text (casualty
+    counts, people-affected figures, etc.) actually appear in the source
+    material — never trust an LLM's numbers by default. This is a coarse,
+    conservative check (number-matching, not full semantic grounding) and
+    will not catch every hallucination, but it catches the common case of
+    an invented figure with no basis in the source text.
+    """
+
+    supported: bool = True
+    unsupported_numbers: list[str] = []
+    checked_fields: list[str] = []
+
+
 class HumanReviewRecord(BaseModel):
     incident_id: str
     reasons: list[str] = []
@@ -178,6 +194,15 @@ class AlertPackage(BaseModel):
     confidence: ConfidenceBreakdown = Field(default_factory=ConfidenceBreakdown)
     requires_human_review: bool = False
     review_reasons: list[str] = []
+    claim_validation: Optional[ClaimValidationResult] = None
+
+    # ── Alert safety gate (V2 Phase 3) ────────────────────────
+    # broadcast_ready is a documented, inspectable fact, not just an
+    # absent feature: this pipeline has no public-broadcast integration,
+    # and broadcast_ready structurally cannot become True until a human
+    # has explicitly verified the incident (incident.human_verified).
+    broadcast_ready: bool = False
+    broadcast_blockers: list[str] = []
 
 
 # ── NEW MODELS ADDED DAY 6 ────────────────────────────────

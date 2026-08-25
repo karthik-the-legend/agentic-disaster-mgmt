@@ -55,9 +55,18 @@ class AlertGeneratorAgent(BaseAgent):
         summary: SummaryResult | None = None,
         classification: ClassificationResult | None = None,
         resources: list = None,
+        effective_severity=None,
     ) -> dict:
         """
         Generate all 3 alert formats in one LLM call.
+
+        Args:
+            effective_severity: the reconciled severity (SeverityAssessment
+                .final_severity from tools/severity_engine.py), if available.
+                An alert must reflect what the pipeline actually concluded,
+                not the pre-reconciliation source-derived value — otherwise
+                an AI-escalated severity would silently fail to appear in
+                the alert draft. Falls back to incident.severity if omitted.
 
         Returns dict with keys:
           - alert_sms (str, <=160 chars, guaranteed)
@@ -66,6 +75,7 @@ class AlertGeneratorAgent(BaseAgent):
         """
         resources = resources or []
         resources_summary = self._format_resources(resources)
+        severity_for_alert = effective_severity or incident.severity
 
         prompt = USER_TEMPLATE.format(
             disaster_type=(
@@ -74,9 +84,9 @@ class AlertGeneratorAgent(BaseAgent):
                 else incident.disaster_type.value.upper()
             ),
             severity=(
-                incident.severity.upper()
-                if isinstance(incident.severity, str)
-                else incident.severity.value.upper()
+                severity_for_alert.upper()
+                if isinstance(severity_for_alert, str)
+                else severity_for_alert.value.upper()
             ),
             location=incident.location,
             timestamp=datetime.now(timezone.utc).strftime("%H:%M"),
@@ -90,7 +100,7 @@ class AlertGeneratorAgent(BaseAgent):
             data = self._parse_json_response(raw)
         except Exception as e:
             self.log("generate_failed", {"error": str(e)}, level="ERROR")
-            return self._fallback_alerts(incident)
+            return self._fallback_alerts(incident, effective_severity=severity_for_alert)
 
         sms = self._enforce_limit(data.get("sms_alert", ""), SMS_LIMIT)
         social = self._enforce_limit(data.get("social_alert", ""), SOCIAL_LIMIT)
@@ -131,14 +141,19 @@ class AlertGeneratorAgent(BaseAgent):
         top3 = resources[:3]
         return ", ".join(f"{r.quantity} {r.resource_type.replace('_', ' ')}" for r in top3)
 
-    def _fallback_alerts(self, incident: IncidentReport) -> dict:
+    def _fallback_alerts(self, incident: IncidentReport, effective_severity=None) -> dict:
         """Hardcoded fallback if LLM fails — pipeline must never produce nothing."""
         dtype = (
             incident.disaster_type
             if isinstance(incident.disaster_type, str)
             else incident.disaster_type.value
         )
-        sev = incident.severity if isinstance(incident.severity, str) else incident.severity.value
+        severity_for_alert = effective_severity or incident.severity
+        sev = (
+            severity_for_alert
+            if isinstance(severity_for_alert, str)
+            else severity_for_alert.value
+        )
         sms = (
             f"ALERT: {dtype.upper()} {sev.upper()} "
             f"{incident.location[:30]} Take precautions Helpline:{HELPLINE}"

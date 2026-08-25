@@ -144,6 +144,36 @@ class TestDeduplicate:
         result = deduplicate(incidents)
         assert result[0].status == IncidentStatus.DETECTED.value
 
+    def test_conflicting_severities_stay_conflicting_not_auto_confirmed(self):
+        """A LOW report and a CRITICAL report of the 'same' event is a
+        real disagreement — must not be silently resolved by taking the
+        max and auto-confirming as if nothing was wrong."""
+        incidents = [
+            _inc("usgs-1", "usgs", "earthquake", "low", lat=13.08, lon=80.27),
+            _inc(
+                "news-1", "newsapi:x", "earthquake", "critical", lat=13.09, lon=80.28,
+                ts=datetime(2024, 1, 1, 12, 10, tzinfo=timezone.utc),
+            ),
+        ]
+        result = deduplicate(incidents)
+        assert len(result) == 1
+        assert result[0].has_source_conflict is True
+        assert result[0].status == IncidentStatus.CONFLICTING.value
+        assert result[0].severity == Severity.CRITICAL.value  # still conservative (max)
+
+    def test_one_level_severity_gap_is_not_a_conflict(self):
+        """HIGH vs MEDIUM is normal cross-source noise, not a conflict."""
+        incidents = [
+            _inc("usgs-1", "usgs", "earthquake", "high", lat=13.08, lon=80.27),
+            _inc(
+                "news-1", "newsapi:x", "earthquake", "medium", lat=13.09, lon=80.28,
+                ts=datetime(2024, 1, 1, 12, 10, tzinfo=timezone.utc),
+            ),
+        ]
+        result = deduplicate(incidents)
+        assert result[0].has_source_conflict is False
+        assert result[0].status == IncidentStatus.CONFIRMED.value
+
     def test_corroborated_news_reports_get_confirmed(self):
         incidents = [
             _inc("news-1", "newsapi:x", "flood", "high", location="Kerala"),

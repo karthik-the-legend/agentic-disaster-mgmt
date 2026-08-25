@@ -743,6 +743,27 @@ def _render_trust_panel(pkg: dict):
             unsafe_allow_html=True,
         )
 
+    broadcast_ready = pkg.get("broadcast_ready", False)
+    broadcast_blockers = pkg.get("broadcast_blockers", []) or []
+    claim_val = pkg.get("claim_validation")
+    if broadcast_blockers or claim_val:
+        blockers_txt = ", ".join(b.replace("_", " ").title() for b in broadcast_blockers)
+        unsupported = (claim_val or {}).get("unsupported_numbers") or []
+        unsupported_txt = (
+            f' Unsupported figures: {", ".join(unsupported)}.' if unsupported else ""
+        )
+        st.markdown(
+            f"""
+<div style="background:rgba(107,114,128,.1);border:1px solid rgba(255,255,255,.15);border-radius:6px;
+            padding:8px 14px;margin-bottom:10px;font-family:'Space Grotesk',sans-serif;font-size:0.74rem">
+  <span style="color:{'#30d158' if broadcast_ready else '#6b7280'};font-weight:700">
+    {'✓ BROADCAST-READY' if broadcast_ready else '🔒 NOT BROADCAST-READY (draft only)'}
+  </span>
+  <div style="color:rgba(255,255,255,.5);margin-top:3px">{blockers_txt}{unsupported_txt}</div>
+</div>""",
+            unsafe_allow_html=True,
+        )
+
     if sev_assess:
         label = str(sev_assess.get("severity_source", "unknown")).replace("-", " ").title()
         badge_color = "#ff2d55" if sev_assess.get("severity_source") == "conflict-authoritative-kept" else "#3b82f6"

@@ -8,6 +8,7 @@ evaluation — no LLM call — so it is reproducible and auditable.
 
 from config.constants import Severity, SourceTier, get_source_reliability
 from config.schemas import (
+    ClaimValidationResult,
     ClassificationResult,
     HumanReviewRecord,
     IncidentReport,
@@ -24,6 +25,7 @@ def evaluate_review_requirement(
     classification: ClassificationResult | None,
     severity_assessment: SeverityAssessment | None,
     population_estimate: PopulationEstimate | None = None,
+    claim_validation: ClaimValidationResult | None = None,
 ) -> HumanReviewRecord:
     """
     Determine whether an incident's outputs require human review, and why.
@@ -56,6 +58,12 @@ def evaluate_review_requirement(
 
     if not incident.has_coordinates():
         reasons.append("UNCERTAIN_GEOSPATIAL_LOCATION")
+
+    if incident.has_source_conflict:
+        reasons.append("UNRESOLVED_SOURCE_DISAGREEMENT")
+
+    if claim_validation is not None and not claim_validation.supported:
+        reasons.append("UNSUPPORTED_NUMERIC_CLAIMS")
 
     return HumanReviewRecord(
         incident_id=incident.id,

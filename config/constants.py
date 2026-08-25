@@ -84,6 +84,7 @@ class IncidentStatus(str, Enum):
     DETECTED = "detected"
     VALIDATING = "validating"
     CONFIRMED = "confirmed"
+    CONFLICTING = "conflicting"  # sources disagree and it wasn't auto-resolved
     DEVELOPING = "developing"
     ESCALATING = "escalating"
     STABILIZING = "stabilizing"
@@ -97,8 +98,14 @@ INCIDENT_STATUS_TRANSITIONS: dict[IncidentStatus, set[IncidentStatus]] = {
     IncidentStatus.DETECTED: {IncidentStatus.VALIDATING, IncidentStatus.CLOSED},
     IncidentStatus.VALIDATING: {
         IncidentStatus.CONFIRMED,
+        IncidentStatus.CONFLICTING,
         IncidentStatus.CLOSED,
         IncidentStatus.DETECTED,
+    },
+    IncidentStatus.CONFLICTING: {
+        IncidentStatus.VALIDATING,
+        IncidentStatus.CONFIRMED,
+        IncidentStatus.CLOSED,
     },
     IncidentStatus.CONFIRMED: {IncidentStatus.DEVELOPING, IncidentStatus.ESCALATING, IncidentStatus.STABILIZING},
     IncidentStatus.DEVELOPING: {IncidentStatus.ESCALATING, IncidentStatus.STABILIZING},

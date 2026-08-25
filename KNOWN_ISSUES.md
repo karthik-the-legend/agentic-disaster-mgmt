@@ -1,5 +1,5 @@
 # Known Issues & Limitations
-*Last updated: V2 Phase 2 (deduplication, correlation, lifecycle)*
+*Last updated: V2 Phase 3 (claim validation, alert safety gate)*
 
 ## What this system is — and isn't
 ADMS is **human-in-the-loop disaster decision support**, not an autonomous
@@ -74,7 +74,37 @@ the mechanics.
   dedups/correlates, and runs the top N (by severity) through the full
   pipeline, capped by `max_incidents` to control LLM cost.
 
-## Known gaps — not yet implemented (V2 Phase 3+)
+## V2 Phase 3 — implemented
+- **Source conflict detection** (`tools/deduplication.py`): when two merged
+  reports of the same event disagree on severity by 2+ levels (e.g. LOW vs
+  CRITICAL — a 1-level gap is treated as normal cross-source noise), the
+  incident is marked `has_source_conflict=True` and moved to `CONFLICTING`
+  status instead of being silently resolved by taking the max and
+  auto-confirming.
+- **Claim-level grounding** (`tools/claim_validator.py`): numeric claims
+  (casualty/impact figures) in the AI summary are checked against the
+  source text — a number with no basis in the source (or in the system's
+  own labeled population estimate) is flagged as `UNSUPPORTED`, which
+  triggers human review. This is a coarse, deterministic number-matching
+  check, not full semantic grounding — it catches the common, high-impact
+  failure mode of an invented figure, not every possible hallucination.
+- **Formal alert safety gate** (`tools/alert_safety_gate.py`):
+  `AlertPackage.broadcast_ready` is now an explicit, inspectable field
+  composed from human-review status, source conflicts, claim validation,
+  and the SMS character limit. It structurally cannot become `True` until
+  a human explicitly sets `incident.human_verified` — nothing in this
+  pipeline sets that itself, formalizing (not just implying) that this
+  system never auto-broadcasts.
+- **Fixed a real bug**: `alert_generator.py` built its prompt from
+  `incident.severity` (the pre-reconciliation, source-derived value)
+  instead of the reconciled `severity_assessment.final_severity`. This
+  meant that when the AI legitimately escalated a severity (e.g. from
+  MEDIUM to CRITICAL based on details in the source text), the generated
+  alert draft would still describe it as the lower, stale severity —
+  the more dangerous direction for this kind of bug to point. Verified
+  fixed with a direct prompt-content assertion test.
+
+## Known gaps — not yet implemented (V2 Phase 4+)
 - No audit-log persistence (structured JSON logs exist per agent call, and
   incident timelines are now tracked in-memory, but nothing is written to a
   queryable, durable audit trail yet).
