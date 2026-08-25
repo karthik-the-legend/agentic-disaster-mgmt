@@ -185,6 +185,20 @@ class VulnerabilityAssessment(BaseModel):
     notes: list[str] = []
 
 
+class AgentExecutionRecord(BaseModel):
+    """
+    Per-agent observability: one entry per agent invocation in a pipeline
+    run. Enables answering "why did this take so long" / "which model
+    produced this" after the fact, not just in transient log lines.
+    """
+
+    agent: str
+    model: Optional[str] = None
+    duration_s: Optional[float] = None
+    success: bool = True
+    error: Optional[str] = None
+
+
 class RAGCitation(BaseModel):
     """
     Traceable reference to one piece of retrieved evidence used (or
@@ -257,6 +271,13 @@ class AlertPackage(BaseModel):
 
     # ── Vulnerability layer (V2 Phase 5) ──────────────────────
     vulnerability: Optional[VulnerabilityAssessment] = None
+
+    # ── Plugin interface (V2 Phase 6) ─────────────────────────
+    plugin_aftereffects: list[str] = []
+    plugin_validation_warnings: list[str] = []
+
+    # ── Observability (V2 Phase 6) ────────────────────────────
+    agent_executions: list[AgentExecutionRecord] = []
 
     # ── Alert safety gate (V2 Phase 3) ────────────────────────
     # broadcast_ready is a documented, inspectable fact, not just an

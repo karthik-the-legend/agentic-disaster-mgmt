@@ -53,3 +53,16 @@ class DisasterPlugin(ABC):
         Override in subclasses. Default: empty list.
         """
         return []
+
+    def validate(self, incident) -> list[str]:
+        """
+        Optional: disaster-specific self-consistency checks on an
+        IncidentReport. Returns a list of human-readable warning strings
+        (empty = no concerns) — never raises, never blocks the pipeline.
+        These feed into the human-review gate (tools/human_review.py) as
+        additional context, not a hard failure.
+
+        Override in subclasses for type-specific checks (e.g. "no
+        magnitude found in an earthquake report"). Default: no checks.
+        """
+        return []

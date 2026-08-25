@@ -35,3 +35,14 @@ class FloodPlugin(DisasterPlugin):
 
     def get_aftereffects(self) -> list[str]:
         return ["waterborne disease", "infrastructure damage", "landslide risk"]
+
+    def validate(self, incident) -> list[str]:
+        keywords = ["rain", "river", "water level", "flood", "inundat", "drainage", "monsoon"]
+        text = (incident.raw_text or "").lower()
+        if not any(kw in text for kw in keywords):
+            return [
+                "No rainfall/river-level/drainage information found in the source text — "
+                "the estimated impact zone and severity for this flood report may be "
+                "based on limited information."
+            ]
+        return []

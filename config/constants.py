@@ -174,3 +174,8 @@ MAX_RETRIES = 3
 RETRY_BASE_DELAY = 1.0
 MAX_TOKENS = 1000
 TEMPERATURE = 0.1
+
+# ── TIMEOUTS (V2 Phase 6) ─────────────────────────────────────
+# No external dependency should be able to hang the pipeline indefinitely.
+LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
+HTTP_FETCH_TIMEOUT_SECONDS = float(os.getenv("HTTP_FETCH_TIMEOUT_SECONDS", "15"))

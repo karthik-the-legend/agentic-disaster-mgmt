@@ -19,6 +19,7 @@ from config.schemas import (
     PopulationEstimate,
     GeospatialProvenance,
     VulnerabilityAssessment,
+    AgentExecutionRecord,
 )
 from agents.base import BaseAgent
 from agents.summarizer import SummarizerAgent
@@ -57,6 +58,15 @@ class CoordinatorAgent(BaseAgent):
         self.alert_gen = AlertGeneratorAgent()
         self.store = IncidentStore()
         self.weather_fetcher = WeatherFetcher()
+
+    @staticmethod
+    def _exec_record(
+        agent: str, model: str | None, duration_s: float, success: bool, error: str | None = None
+    ) -> AgentExecutionRecord:
+        """Build one observability entry — see AgentExecutionRecord."""
+        return AgentExecutionRecord(
+            agent=agent, model=model, duration_s=duration_s, success=success, error=error
+        )
 
     def run(self, input_data: dict) -> dict:
         """Sync wrapper — runs the async pipeline in a new event loop."""
@@ -102,11 +112,16 @@ class CoordinatorAgent(BaseAgent):
         try:
             plugin = get_plugin(str(incident.disaster_type))
             self.log("plugin_loaded", {"plugin": plugin.__class__.__name__})
+            pkg.plugin_aftereffects = plugin.get_aftereffects()
+            pkg.plugin_validation_warnings = plugin.validate(incident)
+            for w in pkg.plugin_validation_warnings:
+                incident.add_timeline_event("plugin_validation_warning", w)
         except Exception as e:
             plugin = None
             self.log("plugin_load_failed", {"error": str(e)}, level="WARNING")
 
         # Step 3: PARALLEL — Summarize + Classify
+        t0 = time.time()
         try:
             summary_task = asyncio.create_task(self.summarizer.summarize_async(incident))
             classify_task = asyncio.create_task(
@@ -115,12 +130,27 @@ class CoordinatorAgent(BaseAgent):
             summary, classification = await asyncio.gather(
                 summary_task, classify_task, return_exceptions=True
             )
+            step_duration = round(time.time() - t0, 3)
             if isinstance(summary, Exception):
                 self.log("summarizer_failed", {"error": str(summary)}, level="ERROR")
+                pkg.agent_executions.append(self._exec_record(
+                    "summarizer", self.summarizer.model, step_duration, False, str(summary)
+                ))
                 summary = None
+            else:
+                pkg.agent_executions.append(self._exec_record(
+                    "summarizer", self.summarizer.model, step_duration, True
+                ))
             if isinstance(classification, Exception):
                 self.log("classifier_failed", {"error": str(classification)}, level="ERROR")
+                pkg.agent_executions.append(self._exec_record(
+                    "classifier", self.classifier.model, step_duration, False, str(classification)
+                ))
                 classification = None
+            else:
+                pkg.agent_executions.append(self._exec_record(
+                    "classifier", self.classifier.model, step_duration, True
+                ))
         except Exception as e:
             self.log("parallel_step_failed", {"error": str(e)}, level="ERROR")
             summary, classification = None, None
@@ -174,6 +204,7 @@ class CoordinatorAgent(BaseAgent):
 
         # Step 5: Allocate resources (single LLM call — previously this ran
         # twice per incident, once without weather then again with it)
+        t0 = time.time()
         try:
             alloc_result = self.allocator.allocate(
                 incident,
@@ -189,8 +220,14 @@ class CoordinatorAgent(BaseAgent):
             # plugin's geo default; prefer the larger (more conservative) one.
             alloc_radius = alloc_result.get("affected_radius_km", zone_radius)
             pkg.affected_radius_km = max(zone_radius, alloc_radius)
+            pkg.agent_executions.append(self._exec_record(
+                "allocator", self.allocator.model, round(time.time() - t0, 3), True
+            ))
         except Exception as e:
             self.log("allocator_failed", {"error": str(e)}, level="ERROR")
+            pkg.agent_executions.append(self._exec_record(
+                "allocator", self.allocator.model, round(time.time() - t0, 3), False, str(e)
+            ))
 
         # Step 6: Nearest resources — status is always UNKNOWN, never assumed
         # operational, since OSM data is not a live availability feed.
@@ -268,6 +305,7 @@ class CoordinatorAgent(BaseAgent):
         effective_severity = (
             pkg.severity_assessment.final_severity if pkg.severity_assessment else None
         )
+        t0 = time.time()
         try:
             alerts = self.alert_gen.generate(
                 incident, summary, classification, pkg.resources,
@@ -276,10 +314,16 @@ class CoordinatorAgent(BaseAgent):
             pkg.alert_sms = alerts.get("alert_sms", "")
             pkg.alert_social = alerts.get("alert_social", "")
             pkg.alert_official = alerts.get("alert_official", "")
+            pkg.agent_executions.append(self._exec_record(
+                "alert-generator", self.alert_gen.model, round(time.time() - t0, 3), True
+            ))
         except Exception as e:
             self.log("alert_gen_failed", {"error": str(e)}, level="ERROR")
             fallback = self.alert_gen._fallback_alerts(incident, effective_severity=effective_severity)
             pkg.alert_sms = fallback["alert_sms"]
+            pkg.agent_executions.append(self._exec_record(
+                "alert-generator", self.alert_gen.model, round(time.time() - t0, 3), False, str(e)
+            ))
 
         # Step 9: Human review gate — deterministic, evaluated last so it can
         # see classification, severity reconciliation, and population impact.
@@ -287,6 +331,7 @@ class CoordinatorAgent(BaseAgent):
             review = evaluate_review_requirement(
                 incident, classification, pkg.severity_assessment,
                 pkg.population_estimate, pkg.claim_validation,
+                pkg.plugin_validation_warnings,
             )
             pkg.requires_human_review = bool(review.reasons)
             pkg.review_reasons = review.reasons

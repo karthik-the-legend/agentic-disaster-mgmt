@@ -2,10 +2,11 @@ import feedparser
 import hashlib
 import logging
 import re
+import requests
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
-from config.constants import DisasterType, Severity
+from config.constants import DisasterType, HTTP_FETCH_TIMEOUT_SECONDS, Severity
 from config.schemas import IncidentReport
 
 logger = logging.getLogger(__name__)
@@ -44,8 +45,19 @@ class NWSFetcher:
         Fetch current NWS severe weather alerts.
         Returns IncidentReport list filtered to disaster-relevant alerts only.
         """
+        # feedparser.parse(url) hands the URL to urllib internally, which
+        # has no timeout by default and can hang indefinitely on a stalled
+        # connection. Fetch the bytes ourselves with an explicit timeout,
+        # then hand feedparser the content instead of the URL.
         try:
-            feed = feedparser.parse(self.FEED_URL)
+            resp = requests.get(self.FEED_URL, timeout=HTTP_FETCH_TIMEOUT_SECONDS)
+            resp.raise_for_status()
+        except requests.RequestException as e:
+            logger.error(f"NWS feed fetch failed: {e}")
+            return []
+
+        try:
+            feed = feedparser.parse(resp.content)
         except Exception as e:
             logger.error(f"NWS feed parse failed: {e}")
             return []

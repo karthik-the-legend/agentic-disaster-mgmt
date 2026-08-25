@@ -35,3 +35,14 @@ class FirePlugin(DisasterPlugin):
 
     def get_aftereffects(self) -> list[str]:
         return ["air pollution", "landslide risk from burned slopes", "wildlife displacement"]
+
+    def validate(self, incident) -> list[str]:
+        keywords = ["wind", "hectare", "acre", "contain", "blaze", "burn", "wildfire", "fire"]
+        text = (incident.raw_text or "").lower()
+        if not any(kw in text for kw in keywords):
+            return [
+                "No wind/containment/area-burned information found in the source text — "
+                "the wind-adjusted impact zone for this fire may fall back to a plain "
+                "circular estimate with no directional basis."
+            ]
+        return []

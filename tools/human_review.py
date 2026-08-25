@@ -26,6 +26,7 @@ def evaluate_review_requirement(
     severity_assessment: SeverityAssessment | None,
     population_estimate: PopulationEstimate | None = None,
     claim_validation: ClaimValidationResult | None = None,
+    plugin_validation_warnings: list[str] | None = None,
 ) -> HumanReviewRecord:
     """
     Determine whether an incident's outputs require human review, and why.
@@ -64,6 +65,9 @@ def evaluate_review_requirement(
 
     if claim_validation is not None and not claim_validation.supported:
         reasons.append("UNSUPPORTED_NUMERIC_CLAIMS")
+
+    if plugin_validation_warnings:
+        reasons.append("PLUGIN_VALIDATION_WARNING")
 
     return HumanReviewRecord(
         incident_id=incident.id,

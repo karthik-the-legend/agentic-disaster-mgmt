@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+import asyncio
 import json
 import logging
 import time
@@ -13,6 +14,7 @@ from config.constants import (
     RETRY_BASE_DELAY,
     MAX_TOKENS,
     TEMPERATURE,
+    LLM_TIMEOUT_SECONDS,
 )
 
 
@@ -55,8 +57,10 @@ class BaseAgent(ABC):
         self.model = model
         self.temperature = temperature
         self.max_tokens = max_tokens
-        self.client = Groq(api_key=GROQ_API_KEY)
-        self.async_client = AsyncGroq(api_key=GROQ_API_KEY)
+        # Explicit timeout: no external LLM call should be able to hang
+        # the pipeline indefinitely (see config.constants.LLM_TIMEOUT_SECONDS).
+        self.client = Groq(api_key=GROQ_API_KEY, timeout=LLM_TIMEOUT_SECONDS)
+        self.async_client = AsyncGroq(api_key=GROQ_API_KEY, timeout=LLM_TIMEOUT_SECONDS)
         self.logger = _setup_logger(name)
         self._call_count = 0
 
@@ -163,7 +167,20 @@ class BaseAgent(ABC):
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
 
-        response = await self.async_client.chat.completions.create(**kwargs)
+        # Defense in depth on top of the client's own timeout: an
+        # asyncio.gather(..., return_exceptions=True) caller (see
+        # CoordinatorAgent) can only recover from a *raised* exception —
+        # a hang wouldn't raise anything for it to catch without this.
+        try:
+            response = await asyncio.wait_for(
+                self.async_client.chat.completions.create(**kwargs),
+                timeout=LLM_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError as e:
+            self.log(
+                "llm_call_async_timeout", {"timeout_s": LLM_TIMEOUT_SECONDS}, level="ERROR"
+            )
+            raise TimeoutError(f"LLM call timed out after {LLM_TIMEOUT_SECONDS}s") from e
         return response.choices[0].message.content
 
     # ─────────────────────────────────────────────────────

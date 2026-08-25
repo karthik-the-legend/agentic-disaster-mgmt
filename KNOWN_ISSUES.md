@@ -1,5 +1,5 @@
 # Known Issues & Limitations
-*Last updated: V2 Phase 5 (geospatial modularization, provenance, vulnerability)*
+*Last updated: V2 Phase 6 (agent contracts, timeouts, observability)*
 
 ## What this system is — and isn't
 ADMS is **human-in-the-loop disaster decision support**, not an autonomous
@@ -166,7 +166,39 @@ the mechanics.
   resource result and reworded the map popup to say "NOT road-routed,
   may be inaccurate" explicitly.
 
-## Known gaps — not yet implemented (V2 Phase 6+)
+## V2 Phase 6 — implemented
+- **LLM call timeouts**: the Groq/AsyncGroq clients had no explicit
+  timeout, and a stalled connection during `asyncio.gather(...,
+  return_exceptions=True)` in the coordinator's parallel summarize+classify
+  step wouldn't raise anything for that construct to catch — it would just
+  hang forever. Added an explicit client timeout plus an `asyncio.wait_for`
+  wrapper (defense in depth) on the async path; verified a simulated hang
+  is correctly cut off and raised as `TimeoutError`.
+- **NWS feed fetch timeout**: `feedparser.parse(url)` hands the URL to
+  urllib internally, which has no timeout and can hang indefinitely on a
+  stalled connection. Now fetched via `requests.get(..., timeout=...)`
+  first, with the bytes handed to feedparser instead of the URL.
+- **Plugin interface completed**: `get_aftereffects()` (secondary hazards
+  to monitor) was defined on every plugin but never called anywhere in
+  the pipeline — the same "dead hook" pattern found and fixed for
+  `get_specific_prompts()`/`get_relevant_resources()` in Phase 1. Now
+  wired into `AlertPackage.plugin_aftereffects` and shown on the
+  dashboard. Added a new `DisasterPlugin.validate(incident) -> list[str]`
+  hook — deterministic, disaster-specific self-consistency checks (e.g.
+  "no magnitude figure found in this earthquake report") that feed into
+  the human-review gate as `PLUGIN_VALIDATION_WARNING`.
+- **Agent observability**: `AlertPackage.agent_executions` now records
+  per-agent name/model/duration/success/error for every pipeline run —
+  previously only present as transient structured log lines, not
+  queryable after the fact via the API/dashboard. Rendered as an
+  execution trace on the dashboard.
+- **Formalized agent contracts** (`agents/contracts.py`): `runtime_checkable`
+  `Protocol` definitions for each agent's actual input/output shape,
+  checked by a live regression test (`tests/test_agent_contracts.py`) —
+  if an agent's method is ever renamed or removed, this fails immediately
+  instead of surfacing as an `AttributeError` deep in a live pipeline run.
+
+## Known gaps — not yet implemented (V2 Phase 7+)
 - No audit-log persistence (structured JSON logs exist per agent call, and
   incident timelines are now tracked in-memory, but nothing is written to a
   queryable, durable audit trail yet).

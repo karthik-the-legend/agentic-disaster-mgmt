@@ -823,6 +823,23 @@ def _render_trust_panel(pkg: dict):
             unsafe_allow_html=True,
         )
 
+    plugin_warnings = pkg.get("plugin_validation_warnings") or []
+    aftereffects = pkg.get("plugin_aftereffects") or []
+    if plugin_warnings or aftereffects:
+        warn_html = "".join(f'<div style="margin-top:2px">⚠ {w}</div>' for w in plugin_warnings)
+        after_html = ", ".join(aftereffects) if aftereffects else "—"
+        st.markdown(
+            f"""
+<div class="dbox">
+  <div class="dbox-lbl">Plugin Checks</div>
+  <div style="font-size:0.74rem;color:#ffd60a">{warn_html}</div>
+  <div style="font-size:0.72rem;color:rgba(255,255,255,.5);margin-top:4px">
+    Secondary hazards to monitor: {after_html}
+  </div>
+</div>""",
+            unsafe_allow_html=True,
+        )
+
     if pop:
         pconf = pop.get("confidence", "unknown")
         pcolor = _CONF_COLOR.get(pconf, "#6b7280")
@@ -877,6 +894,25 @@ def _render_trust_panel(pkg: dict):
         )
         st.markdown(
             f'<div class="dbox"><div class="dbox-lbl">Confidence Breakdown — separate per dimension</div>{chips}</div>',
+            unsafe_allow_html=True,
+        )
+
+    executions = pkg.get("agent_executions") or []
+    if executions:
+        rows = "".join(
+            f"""<div style="display:flex;gap:10px;padding:3px 0;font-size:0.72rem;
+                    font-family:'JetBrains Mono',monospace;color:rgba(255,255,255,.55)">
+              <span style="color:{'#30d158' if e.get('success') else '#ff2d55'};min-width:14px">
+                {'✓' if e.get('success') else '✗'}
+              </span>
+              <span style="color:#3b82f6;min-width:110px">{e.get('agent','?')}</span>
+              <span style="color:rgba(255,255,255,.35)">{e.get('model') or '—'}</span>
+              <span>{e.get('duration_s','?')}s</span>
+            </div>"""
+            for e in executions
+        )
+        st.markdown(
+            f'<div class="dbox"><div class="dbox-lbl">Agent Execution Trace</div>{rows}</div>',
             unsafe_allow_html=True,
         )
 

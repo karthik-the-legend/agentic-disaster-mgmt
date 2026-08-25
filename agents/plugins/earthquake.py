@@ -1,5 +1,9 @@
+import re
+
 from config.constants import DisasterType
 from agents.plugins.base import DisasterPlugin
+
+_MAGNITUDE_RE = re.compile(r"(?:magnitude|mag\.?)\s*(\d+\.?\d*)|\bM(\d+\.?\d*)\b", re.IGNORECASE)
 
 
 class EarthquakePlugin(DisasterPlugin):
@@ -35,3 +39,12 @@ class EarthquakePlugin(DisasterPlugin):
 
     def get_aftereffects(self) -> list[str]:
         return ["aftershocks", "tsunami risk", "landslide", "gas leaks", "building collapse"]
+
+    def validate(self, incident) -> list[str]:
+        warnings = []
+        if not _MAGNITUDE_RE.search(incident.raw_text or ""):
+            warnings.append(
+                "No magnitude figure found in the source text — impact-zone radius and "
+                "severity for this earthquake may be based on an unreliable/default estimate."
+            )
+        return warnings
