@@ -1007,6 +1007,32 @@ def render_centre():
                 unsafe_allow_html=True,
             )
 
+    citations = pkg.get("rag_citations") or []
+    rag_conf = pkg.get("rag_confidence", "unknown")
+    if citations or rag_conf != "unknown":
+        if citations:
+            rows = "".join(
+                f"""<div style="padding:4px 0;font-size:0.72rem;font-family:'JetBrains Mono',monospace;
+                        color:rgba(255,255,255,.55);border-bottom:1px solid rgba(255,255,255,.05)">
+                  <span style="color:#3b82f6;font-weight:600">{c.get('source','?')}</span>
+                  &nbsp;· similarity {round(c.get('similarity',0)*100)}%
+                  &nbsp;· <span style="color:rgba(255,255,255,.4)">{c.get('snippet','')[:90]}</span>
+                </div>"""
+                for c in citations
+            )
+        else:
+            rows = (
+                '<div style="font-size:0.74rem;color:rgba(255,255,255,.4)">'
+                "No supporting historical precedent found — recommendation is not evidence-grounded."
+                "</div>"
+            )
+        conf_color = _CONF_COLOR.get(rag_conf, "#6b7280")
+        st.markdown(
+            f"""<div class="dbox"><div class="dbox-lbl">RAG Evidence
+                <span style="float:right;color:{conf_color}">{str(rag_conf).upper()}</span></div>{rows}</div>""",
+            unsafe_allow_html=True,
+        )
+
     if sms:
         st.markdown(
             f"""

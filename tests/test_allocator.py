@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from agents.allocator import AllocatorAgent
 from agents.plugins.fire import FirePlugin
+from config.constants import ConfidenceLevel
 from config.schemas import IncidentReport
 
 
@@ -76,3 +77,47 @@ class TestAllocatorPluginEnforcement:
         agent = AllocatorAgent()
         result = agent.allocate(_make_inc(), None, None)
         assert len(result["resources"]) == 1
+
+
+class TestAllocatorRAGEvidence:
+    @patch("agents.allocator.IncidentStore")
+    @patch("agents.base.Groq")
+    def test_no_precedent_found_yields_low_rag_confidence(self, MockGroq, MockStore):
+        MockStore.return_value.search_similar.return_value = []
+        mock_resp = MagicMock()
+        mock_resp.choices[0].message.content = _mock_allocate_response([])
+        mock_resp.usage.total_tokens = 80
+        MockGroq.return_value.chat.completions.create.return_value = mock_resp
+
+        agent = AllocatorAgent()
+        result = agent.allocate(_make_inc(), None, None)
+        assert result["rag_confidence"] == ConfidenceLevel.LOW
+        assert result["rag_citations"] == []
+
+    @patch("agents.allocator.IncidentStore")
+    @patch("agents.base.Groq")
+    def test_strong_precedent_yields_citations(self, MockGroq, MockStore):
+        MockStore.return_value.search_similar.return_value = [
+            {
+                "incident_id": "usgs-old-1",
+                "document": "DISASTER TYPE: earthquake | LOCATION: Chennai",
+                "metadata": {"source": "usgs", "disaster_type": "earthquake"},
+                "distance": 0.1,
+            },
+            {
+                "incident_id": "usgs-old-2",
+                "document": "DISASTER TYPE: earthquake | LOCATION: Chennai",
+                "metadata": {"source": "usgs", "disaster_type": "earthquake"},
+                "distance": 0.2,
+            },
+        ]
+        mock_resp = MagicMock()
+        mock_resp.choices[0].message.content = _mock_allocate_response([])
+        mock_resp.usage.total_tokens = 80
+        MockGroq.return_value.chat.completions.create.return_value = mock_resp
+
+        agent = AllocatorAgent()
+        result = agent.allocate(_make_inc(), None, None)
+        assert result["rag_confidence"] == ConfidenceLevel.HIGH
+        assert len(result["rag_citations"]) == 2
+        assert result["rag_citations"][0].incident_id == "usgs-old-1"

@@ -4,8 +4,9 @@ from typing import Optional
 import chromadb
 from chromadb.utils import embedding_functions
 
-from config.constants import CHROMA_DB_PATH
+from config.constants import CHROMA_DB_PATH, get_source_reliability
 from config.schemas import IncidentReport
+from tools.rag_utils import DEFAULT_MAX_DISTANCE, filter_by_evidence_threshold, rerank_by_reliability
 
 logger = logging.getLogger(__name__)
 
@@ -77,17 +78,25 @@ class IncidentStore:
         query: str,
         n_results: int = 5,
         disaster_type: Optional[str] = None,
+        max_distance: float = DEFAULT_MAX_DISTANCE,
     ) -> list[dict]:
         """
         Semantic similarity search over stored incidents.
 
         Args:
             query: Natural language query, e.g. "flood resource allocation"
-            n_results: Number of similar incidents to return.
+            n_results: Number of similar incidents to consider before
+                       filtering/reranking (the final list may be shorter).
             disaster_type: Optional filter by disaster type.
+            max_distance: Evidence threshold — matches weaker (more
+                dissimilar) than this are dropped entirely rather than
+                handed to the LLM as if they were relevant precedent.
+                See tools/rag_utils.py.
 
         Returns:
-            List of dicts with 'incident_id', 'document', 'metadata', 'distance'.
+            List of dicts with 'incident_id', 'document', 'metadata',
+            'distance' — filtered by evidence threshold and reranked to
+            mildly prefer more reliable sources among close matches.
             Distance: 0.0 = identical, 1.0 = completely different.
         """
         where = {}
@@ -119,7 +128,8 @@ class IncidentStore:
                 }
             )
 
-        return output
+        filtered = filter_by_evidence_threshold(output, max_distance)
+        return rerank_by_reliability(filtered)
 
     # ───────────────────────────────────────────────────────
     # GET BY ID
@@ -165,13 +175,20 @@ class IncidentStore:
     def _incident_to_metadata(self, incident: IncidentReport) -> dict:
         """
         Build ChromaDB metadata dict (must be flat str/int/float/bool values).
-        Metadata enables filtered queries: "only show flood incidents".
+        Metadata enables filtered queries: "only show flood incidents" and,
+        via source_tier/source_reliability, lets retrieval rerank and
+        citation-building reflect how trustworthy each precedent's origin is.
         """
+        tier, reliability = get_source_reliability(incident.source)
         return {
             "disaster_type": str(incident.disaster_type),
             "severity": str(incident.severity),
             "location": incident.location,
             "source": incident.source,
+            "source_tier": str(tier.value if hasattr(tier, "value") else tier),
+            "source_reliability": reliability,
+            "status": str(incident.status),
+            "human_verified": bool(incident.human_verified),
             "lat": incident.lat or 0.0,
             "lon": incident.lon or 0.0,
             "timestamp": incident.timestamp.isoformat(),

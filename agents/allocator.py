@@ -8,6 +8,7 @@ from config.schemas import (
 )
 from agents.base import BaseAgent
 from tools.incident_store import IncidentStore
+from tools.rag_utils import build_citations, evidence_confidence
 
 logger = logging.getLogger(__name__)
 
@@ -102,13 +103,17 @@ class AllocatorAgent(BaseAgent):
 
         Returns dict with 'resources' list and 'affected_radius_km'.
         """
-        # Step 1: RAG — retrieve similar past incidents
+        # Step 1: RAG — retrieve similar past incidents (already filtered by
+        # evidence threshold and reranked by source reliability in
+        # IncidentStore.search_similar — see tools/rag_utils.py)
         query = (
             f"{incident.disaster_type} {incident.location} "
             f"resource allocation {incident.severity}"
         )
         similar = self.store.search_similar(query, n_results=3)
         historical_context = self._format_historical(similar)
+        rag_confidence = evidence_confidence(similar)
+        rag_citations = build_citations(similar)
 
         self.log(
             "rag_retrieved",
@@ -146,7 +151,10 @@ class AllocatorAgent(BaseAgent):
             data = self._parse_json_response(raw)
         except Exception as e:
             self.log("allocate_failed", {"error": str(e)}, level="ERROR")
-            return {"resources": [], "affected_radius_km": 10.0}
+            return {
+                "resources": [], "affected_radius_km": 10.0,
+                "rag_confidence": rag_confidence, "rag_citations": rag_citations,
+            }
 
         # Step 4: Parse ResourceRecommendation objects
         resources = []
@@ -184,6 +192,8 @@ class AllocatorAgent(BaseAgent):
             "affected_radius_km": data.get("affected_radius_km", 10.0),
             "total_affected": data.get("total_estimated_affected"),
             "disclaimer": data.get("disclaimer", "AI-generated. Human verification required."),
+            "rag_confidence": rag_confidence,
+            "rag_citations": rag_citations,
         }
 
     def _format_historical(self, similar: list[dict]) -> str:

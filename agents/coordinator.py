@@ -151,6 +151,8 @@ class CoordinatorAgent(BaseAgent):
                 plugin=plugin,
             )
             pkg.resources = alloc_result.get("resources", [])
+            pkg.rag_citations = alloc_result.get("rag_citations", [])
+            pkg.rag_confidence = alloc_result.get("rag_confidence", pkg.rag_confidence)
             # Allocator may suggest a different affected_radius_km than the
             # plugin's geo default; prefer the larger (more conservative) one.
             alloc_radius = alloc_result.get("affected_radius_km", zone_radius)
@@ -261,8 +263,10 @@ class CoordinatorAgent(BaseAgent):
             )
             if pkg.population_estimate:
                 pkg.confidence.population_confidence = pkg.population_estimate.confidence
-            if pkg.resources:
-                pkg.confidence.resource_confidence = score_to_confidence_level(0.6)
+            # Reflects actual RAG evidence quality (tools/rag_utils.py),
+            # not a flat assumption — no supporting precedent found means
+            # LOW confidence even if the LLM still produced a plan.
+            pkg.confidence.resource_confidence = pkg.rag_confidence
         except Exception as e:
             self.log("confidence_breakdown_failed", {"error": str(e)}, level="WARNING")
 

@@ -145,6 +145,20 @@ class ConfidenceBreakdown(BaseModel):
     resource_confidence: ConfidenceLevel = ConfidenceLevel.UNKNOWN
 
 
+class RAGCitation(BaseModel):
+    """
+    Traceable reference to one piece of retrieved evidence used (or
+    considered) for a recommendation. Never fabricate a citation — this
+    model is only ever built from an actual ChromaDB retrieval result.
+    """
+
+    incident_id: str
+    source: str
+    source_tier: Optional[SourceTier] = None
+    similarity: float = 0.0
+    snippet: str = ""
+
+
 class ClaimValidationResult(BaseModel):
     """
     Deterministic check that numeric claims in AI-generated text (casualty
@@ -195,6 +209,10 @@ class AlertPackage(BaseModel):
     requires_human_review: bool = False
     review_reasons: list[str] = []
     claim_validation: Optional[ClaimValidationResult] = None
+
+    # ── RAG evidence (V2 Phase 4) ─────────────────────────────
+    rag_citations: list[RAGCitation] = []
+    rag_confidence: ConfidenceLevel = ConfidenceLevel.UNKNOWN
 
     # ── Alert safety gate (V2 Phase 3) ────────────────────────
     # broadcast_ready is a documented, inspectable fact, not just an

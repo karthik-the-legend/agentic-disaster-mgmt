@@ -1,5 +1,5 @@
 # Known Issues & Limitations
-*Last updated: V2 Phase 3 (claim validation, alert safety gate)*
+*Last updated: V2 Phase 4 (RAG evidence thresholds, reranking, citations)*
 
 ## What this system is — and isn't
 ADMS is **human-in-the-loop disaster decision support**, not an autonomous
@@ -104,7 +104,29 @@ the mechanics.
   the more dangerous direction for this kind of bug to point. Verified
   fixed with a direct prompt-content assertion test.
 
-## Known gaps — not yet implemented (V2 Phase 4+)
+## V2 Phase 4 — implemented
+- **Evidence threshold** (`tools/rag_utils.py`): `IncidentStore.search_similar`
+  no longer hands the LLM whatever top-K ChromaDB happens to return —
+  matches weaker than `max_distance=0.75` (cosine distance) are dropped
+  entirely before reaching the prompt. Weak "similar" precedent is worse
+  than no precedent; it invites the model to force a connection.
+- **Reliability-aware reranking**: among retrieval results, more reliable
+  sources (USGS/NWS) are mildly preferred over less reliable ones (manual
+  entry) when semantic distances are close — never enough to override a
+  genuinely much better semantic match, just a tiebreaker.
+- **RAG confidence signal**: `AlertPackage.rag_confidence` and
+  `confidence.resource_confidence` now reflect actual retrieval quality
+  (HIGH only with 2+ strong matches, LOW with none) instead of a flat
+  hardcoded value regardless of whether any relevant precedent existed.
+- **Citations**: `AlertPackage.rag_citations` gives a structured,
+  traceable list (source, source tier, similarity, snippet) of exactly
+  which past incidents backed a resource recommendation — rendered on
+  the dashboard so "why 4 search-and-rescue teams?" has a real answer.
+- **Richer ChromaDB metadata**: every stored incident's metadata now
+  includes `source_tier`, `source_reliability`, `status`, and
+  `human_verified`, enabling the reliability-aware reranking above.
+
+## Known gaps — not yet implemented (V2 Phase 5+)
 - No audit-log persistence (structured JSON logs exist per agent call, and
   incident timelines are now tracked in-memory, but nothing is written to a
   queryable, durable audit trail yet).
