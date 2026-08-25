@@ -1,4 +1,5 @@
 from enum import Enum
+from typing import Optional
 import os
 from dotenv import load_dotenv
 
@@ -44,6 +45,89 @@ DISASTER_KEYWORDS = {
     DisasterType.TSUNAMI: ["tsunami", "tidal wave", "wave surge"],
     DisasterType.LANDSLIDE: ["landslide", "mudslide", "rockfall"],
 }
+
+
+# ── SOURCE RELIABILITY (V2) ──────────────────────────────────
+# Never let a lower-tier source (e.g. a news article) silently override
+# a higher-tier authoritative source (e.g. USGS) without explicit conflict
+# handling. Tiers are ordered 1 (most authoritative) -> 4 (least).
+class SourceTier(str, Enum):
+    TIER1_AUTHORITATIVE = "tier1_authoritative"  # USGS, NWS, official gov agencies
+    TIER2_OFFICIAL = "tier2_official"  # local authorities, scientific institutions
+    TIER3_NEWS = "tier3_news"  # reputable news organizations
+    TIER4_UNVERIFIED = "tier4_unverified"  # manual entry, unverified/open sources
+
+
+# source key -> (tier, reliability score 0.0-1.0)
+# Configurable: adjust scores/tiers here as trust in a source changes.
+SOURCE_RELIABILITY: dict[str, tuple[SourceTier, float]] = {
+    "usgs": (SourceTier.TIER1_AUTHORITATIVE, 0.95),
+    "nws": (SourceTier.TIER1_AUTHORITATIVE, 0.95),
+    "newsapi": (SourceTier.TIER3_NEWS, 0.55),
+    "manual": (SourceTier.TIER4_UNVERIFIED, 0.40),
+}
+DEFAULT_SOURCE_RELIABILITY: tuple[SourceTier, float] = (SourceTier.TIER4_UNVERIFIED, 0.40)
+
+
+def get_source_reliability(source: str) -> tuple[SourceTier, float]:
+    """
+    Resolve (tier, reliability_score) for a source string.
+    Source strings look like "usgs", "nws", "newsapi:reuters", "manual".
+    Matches on the prefix before ":" so "newsapi:reuters" -> newsapi's tier.
+    """
+    key = source.split(":", 1)[0].lower().strip()
+    return SOURCE_RELIABILITY.get(key, DEFAULT_SOURCE_RELIABILITY)
+
+
+# ── INCIDENT LIFECYCLE (V2) ──────────────────────────────────
+class IncidentStatus(str, Enum):
+    DETECTED = "detected"
+    VALIDATING = "validating"
+    CONFIRMED = "confirmed"
+    DEVELOPING = "developing"
+    ESCALATING = "escalating"
+    STABILIZING = "stabilizing"
+    RESOLVED = "resolved"
+    CLOSED = "closed"
+
+
+# Allowed forward transitions — a lightweight guard against arbitrary
+# state jumps (e.g. DETECTED -> CLOSED skipping validation).
+INCIDENT_STATUS_TRANSITIONS: dict[IncidentStatus, set[IncidentStatus]] = {
+    IncidentStatus.DETECTED: {IncidentStatus.VALIDATING, IncidentStatus.CLOSED},
+    IncidentStatus.VALIDATING: {
+        IncidentStatus.CONFIRMED,
+        IncidentStatus.CLOSED,
+        IncidentStatus.DETECTED,
+    },
+    IncidentStatus.CONFIRMED: {IncidentStatus.DEVELOPING, IncidentStatus.ESCALATING, IncidentStatus.STABILIZING},
+    IncidentStatus.DEVELOPING: {IncidentStatus.ESCALATING, IncidentStatus.STABILIZING},
+    IncidentStatus.ESCALATING: {IncidentStatus.STABILIZING, IncidentStatus.DEVELOPING},
+    IncidentStatus.STABILIZING: {IncidentStatus.RESOLVED, IncidentStatus.ESCALATING},
+    IncidentStatus.RESOLVED: {IncidentStatus.CLOSED, IncidentStatus.ESCALATING},
+    IncidentStatus.CLOSED: set(),
+}
+
+
+# ── CONFIDENCE LEVELS (V2) ───────────────────────────────────
+# Calibrated qualitative labels — never present a raw float as if it were
+# a precise probability of correctness to a human reviewer.
+class ConfidenceLevel(str, Enum):
+    HIGH = "high"
+    MODERATE = "moderate"
+    LOW = "low"
+    UNKNOWN = "unknown"
+
+
+def score_to_confidence_level(score: Optional[float]) -> ConfidenceLevel:
+    """Map a 0.0-1.0 numeric confidence into a calibrated qualitative label."""
+    if score is None:
+        return ConfidenceLevel.UNKNOWN
+    if score >= 0.8:
+        return ConfidenceLevel.HIGH
+    if score >= 0.6:
+        return ConfidenceLevel.MODERATE
+    return ConfidenceLevel.LOW
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 NEWS_API_KEY = os.getenv("NEWS_API_KEY")

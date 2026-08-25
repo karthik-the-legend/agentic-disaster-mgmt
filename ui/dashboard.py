@@ -707,6 +707,102 @@ def render_left():
 
 
 # ─── CENTRE PANEL ─────────────────────────────────────────────────────────────
+_CONF_COLOR = {"high": "#30d158", "moderate": "#ffd60a", "low": "#ff9500", "unknown": "#6b7280"}
+
+
+def _render_trust_panel(pkg: dict):
+    """
+    V2 — surfaces provenance, confidence, and human-review status so AI
+    outputs are never presented as more certain than they are.
+    """
+    requires_review = pkg.get("requires_human_review", False)
+    review_reasons = pkg.get("review_reasons", []) or []
+    confidence = pkg.get("confidence") or {}
+    pop = pkg.get("population_estimate")
+    sev_assess = pkg.get("severity_assessment")
+
+    if requires_review:
+        reasons_txt = ", ".join(r.replace("_", " ").title() for r in review_reasons)
+        st.markdown(
+            f"""
+<div style="background:rgba(255,45,85,.1);border:1px solid #ff2d55;border-radius:6px;
+            padding:10px 14px;margin-bottom:10px;font-family:'Space Grotesk',sans-serif">
+  <span style="color:#ff2d55;font-weight:700;font-size:0.82rem">⚑ REQUIRES HUMAN REVIEW</span>
+  <div style="color:rgba(255,255,255,.6);font-size:0.76rem;margin-top:4px">{reasons_txt}</div>
+</div>""",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            """
+<div style="background:rgba(48,209,88,.08);border:1px solid rgba(48,209,88,.4);border-radius:6px;
+            padding:8px 14px;margin-bottom:10px;font-family:'Space Grotesk',sans-serif;
+            color:#30d158;font-size:0.76rem;font-weight:600">
+  ✓ No automatic review triggers tripped — still an AI draft, not a verified fact.
+</div>""",
+            unsafe_allow_html=True,
+        )
+
+    if sev_assess:
+        label = str(sev_assess.get("severity_source", "unknown")).replace("-", " ").title()
+        badge_color = "#ff2d55" if sev_assess.get("severity_source") == "conflict-authoritative-kept" else "#3b82f6"
+        notes = sev_assess.get("notes") or []
+        notes_html = "".join(f'<div style="margin-top:2px">• {n}</div>' for n in notes)
+        st.markdown(
+            f"""
+<div class="dbox">
+  <div class="dbox-lbl">Severity Provenance</div>
+  <div style="font-family:'Space Grotesk',sans-serif;font-size:0.78rem;color:rgba(255,255,255,.7)">
+    Final: <b>{str(sev_assess.get('final_severity','?')).upper()}</b>
+    &nbsp;|&nbsp; Source-derived: {str(sev_assess.get('source_derived_severity','?')).upper()}
+    &nbsp;|&nbsp; AI-inferred: {str(sev_assess.get('ai_inferred_severity') or '—').upper()}
+    &nbsp;|&nbsp; <span style="color:{badge_color};font-weight:700">{label}</span>
+  </div>
+  <div style="font-size:0.72rem;color:rgba(255,255,255,.45);margin-top:4px">{notes_html}</div>
+</div>""",
+            unsafe_allow_html=True,
+        )
+
+    if pop:
+        pconf = pop.get("confidence", "unknown")
+        pcolor = _CONF_COLOR.get(pconf, "#6b7280")
+        st.markdown(
+            f"""
+<div class="dbox">
+  <div class="dbox-lbl">Population Estimate — NOT census data</div>
+  <div style="font-family:'Space Grotesk',sans-serif;font-size:0.78rem;color:rgba(255,255,255,.7)">
+    ~{pop.get('estimated_population', '?'):,} people
+    &nbsp;|&nbsp; Confidence: <span style="color:{pcolor};font-weight:700">{str(pconf).upper()}</span>
+    &nbsp;|&nbsp; Error margin: ±{pop.get('error_margin_pct', '?')}%
+  </div>
+  <div style="font-size:0.72rem;color:rgba(255,255,255,.4);margin-top:4px">
+    Method: {pop.get('method', '?')} — {pop.get('data_source', '')}
+  </div>
+</div>""",
+            unsafe_allow_html=True,
+        )
+
+    if confidence:
+        dims = [
+            ("Source", confidence.get("source_confidence", "unknown")),
+            ("Classification", confidence.get("classification_confidence", "unknown")),
+            ("Geospatial", confidence.get("geospatial_confidence", "unknown")),
+            ("Population", confidence.get("population_confidence", "unknown")),
+            ("Resources", confidence.get("resource_confidence", "unknown")),
+        ]
+        chips = "".join(
+            f"""<span style="display:inline-block;margin:2px 6px 2px 0;padding:3px 9px;
+                border-radius:10px;font-size:0.68rem;font-family:'JetBrains Mono',monospace;
+                background:rgba(255,255,255,.06);border:1px solid {_CONF_COLOR.get(v, '#6b7280')};
+                color:{_CONF_COLOR.get(v, '#6b7280')}">{label}: {str(v).upper()}</span>"""
+            for label, v in dims
+        )
+        st.markdown(
+            f'<div class="dbox"><div class="dbox-lbl">Confidence Breakdown — separate per dimension</div>{chips}</div>',
+            unsafe_allow_html=True,
+        )
+
+
 def render_centre():
     sel_id = st.session_state.selected_id
     incs = st.session_state.incidents
@@ -827,11 +923,13 @@ def render_centre():
   </div>
   <div class="mcell">
     <div class="mcell-v" style="color:#ff9500">{radius}</div>
-    <div class="mcell-l">Radius (km)</div>
+    <div class="mcell-l">Radius (km) — estimated</div>
   </div>
 </div>""",
         unsafe_allow_html=True,
     )
+
+    _render_trust_panel(pkg)
 
     if summary_text:
         st.markdown(

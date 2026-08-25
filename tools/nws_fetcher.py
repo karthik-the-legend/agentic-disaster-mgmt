@@ -1,4 +1,5 @@
 import feedparser
+import hashlib
 import logging
 import re
 from datetime import datetime, timezone
@@ -85,8 +86,13 @@ class NWSFetcher:
         except Exception:
             pub = datetime.now(timezone.utc)
 
-        return IncidentReport(
-            id=f"nws-{hash(entry.link) % 100000}",
+        # Stable, reproducible ID: Python's built-in hash() is randomized
+        # per-process (PYTHONHASHSEED) for strings, which broke dedup and
+        # ID reproducibility across restarts. Use a fixed hash instead.
+        stable_id = hashlib.sha1(entry.link.encode("utf-8")).hexdigest()[:10]
+
+        incident = IncidentReport(
+            id=f"nws-{stable_id}",
             title=getattr(entry, "title", "NWS Alert"),
             source="nws",
             location=location,
@@ -95,3 +101,5 @@ class NWSFetcher:
             timestamp=pub,
             raw_text=getattr(entry, "summary", ""),
         )
+        incident.apply_source_reliability()
+        return incident

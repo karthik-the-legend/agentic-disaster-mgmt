@@ -1,5 +1,62 @@
 # Known Issues & Limitations
-*Last updated after Phase 4 integration test*
+*Last updated: V2 Phase 1 (safety/provenance foundation)*
+
+## What this system is — and isn't
+ADMS is **human-in-the-loop disaster decision support**, not an autonomous
+emergency command system. It never auto-broadcasts an alert, never treats an
+AI estimate as a confirmed fact, and never lets an AI assessment silently
+override a severity derived from an authoritative source (USGS, NWS). Every
+AI-generated output (summary, resource plan, alert draft) requires human /
+official verification before use. See `README.md` → "V2 safety model" for
+the mechanics.
+
+## V2 Phase 1 — implemented
+- **Source reliability tiers**: every incident now carries `source_tier` /
+  `source_reliability` (`config/constants.py::SOURCE_RELIABILITY`). USGS/NWS
+  are tier-1 authoritative; news is tier-3; manual entry is tier-4.
+- **Severity reconciliation** (`tools/severity_engine.py`): an AI-inferred
+  severity can never silently downgrade a tier-1 authoritative
+  source-derived severity. Conflicts are recorded and trigger review.
+- **Deterministic human-review gate** (`tools/human_review.py`): low
+  classification confidence, compound events, severity conflicts, low-tier
+  source + high severity, high population impact, or missing coordinates
+  all set `requires_human_review=True` with explicit reasons — surfaced on
+  the dashboard, not just logged.
+- **Separated confidence dimensions**: source / classification / geospatial
+  / population / resource confidence are tracked independently instead of
+  one collapsed score.
+- **Population estimates are now actually wired into the pipeline** (they
+  previously existed in `tools/zone_mapper.py` but were never called from
+  `coordinator.py`) and always ship with `method`, `confidence`, and
+  `error_margin_pct` — never presented as census-quality data.
+- **Impact zones are explicitly labeled "estimated"** on the map/legend —
+  a geometric buffer/ellipse is not an official hazard boundary.
+- **OSM-sourced resources** (hospitals, NDRF bases) carry
+  `operational_status: UNKNOWN` — a mapped facility is never assumed to be
+  currently operational.
+- **Plugin architecture is now actually wired in**: `get_relevant_resources()`
+  is enforced as a deterministic filter on the allocator's LLM output (not
+  just a prompt instruction), and `get_specific_prompts()` now reaches the
+  classifier/allocator system prompts.
+- **Fixed real bugs found during audit**: the allocator was being called
+  twice per incident (double LLM cost/latency, second call's result silently
+  replaced the first); NWS incident IDs used Python's randomized string
+  `hash()`, so the same alert got a different ID every process restart,
+  breaking dedup reproducibility — now a stable SHA1-based ID.
+
+## Known gaps — not yet implemented (V2 Phase 2+)
+- No incident deduplication / cross-source event correlation engine yet
+  (same earthquake reported by USGS + 3 news articles still creates
+  separate incidents).
+- No formal incident lifecycle state machine enforcement.
+- No audit-log persistence (structured JSON logs exist per agent call, but
+  nothing is written to a queryable audit trail yet).
+- No RAG claim-level grounding/citation validator — allocator recommendations
+  are RAG-retrieved but not yet checked claim-by-claim against evidence.
+- No API authentication, rate limiting, or CORS restriction (`allow_origins=["*"]`).
+- No adversarial/prompt-injection test suite yet.
+- Dead code not yet removed: `tools/geo_coder.py` is a byte-for-byte
+  duplicate of `tools/geocoder.py`, unused — flagged for manual deletion.
 
 ## Functional Limitations
 
@@ -43,7 +100,7 @@
 ## Production Gaps (not in scope for this project)
 - No push notification system for real alerts
 - No authentication or role-based access control
-- No audit log for human review decisions
+- No persistent audit log for human review decisions (in-memory only)
 - No integration with official NDMA/IDRN alert systems
 - Weather data not available for international incidents on free tier
 - ChromaDB uses local sentence-transformers (not OpenAI embeddings) — semantic

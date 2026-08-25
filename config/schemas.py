@@ -3,11 +3,22 @@ from datetime import datetime, timezone
 from typing import Optional
 import uuid
 
-from config.constants import DisasterType, Severity
+from config.constants import (
+    DisasterType,
+    Severity,
+    IncidentStatus,
+    SourceTier,
+    ConfidenceLevel,
+    get_source_reliability,
+)
 
 
 def generate_id() -> str:
     return str(uuid.uuid4())[:8]
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 class IncidentReport(BaseModel):
@@ -19,14 +30,34 @@ class IncidentReport(BaseModel):
     lon: Optional[float] = None
     disaster_type: DisasterType = DisasterType.UNKNOWN
     severity: Severity = Severity.MEDIUM
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = Field(default_factory=_utcnow)
     raw_text: str = ""
     processed: bool = False
+
+    # ── Provenance / reliability (V2) ────────────────────────
+    # `source` remains the primary origin identifier (e.g. "usgs", "newsapi:reuters").
+    # `sources` accumulates additional corroborating sources once dedup/correlation
+    # (Phase 2) merges reports of the same underlying event.
+    sources: list[str] = Field(default_factory=list)
+    source_tier: Optional[SourceTier] = None
+    source_reliability: Optional[float] = None
+    ingested_timestamp: datetime = Field(default_factory=_utcnow)
+    updated_timestamp: Optional[datetime] = None
+    status: IncidentStatus = IncidentStatus.DETECTED
+    human_verified: bool = False
 
     model_config = {"use_enum_values": True}
 
     def has_coordinates(self) -> bool:
         return self.lat is not None and self.lon is not None
+
+    def apply_source_reliability(self) -> None:
+        """Resolve and populate source_tier/source_reliability from `source`."""
+        tier, score = get_source_reliability(self.source)
+        self.source_tier = tier
+        self.source_reliability = score
+        if self.source not in self.sources:
+            self.sources = [*self.sources, self.source]
 
 
 class SummaryResult(BaseModel):
@@ -53,6 +84,56 @@ class ResourceRecommendation(BaseModel):
     reasoning: str
 
 
+class PopulationEstimate(BaseModel):
+    """
+    Estimated population within an impact zone. This is NEVER census-quality
+    data in the current implementation — always area x average-density
+    approximation — so confidence/error_margin must ship alongside the number.
+    """
+
+    estimated_population: int
+    method: str = "area_x_density_approximation"
+    confidence: ConfidenceLevel = ConfidenceLevel.LOW
+    error_margin_pct: float = 40.0
+    data_source: str = "Regional average density approximation (not census data)"
+
+
+class SeverityAssessment(BaseModel):
+    """
+    Reconciled severity: never lets an AI-inferred severity silently
+    downgrade a severity derived from a tier-1 authoritative source
+    (USGS magnitude table, NWS alert level, etc).
+    """
+
+    final_severity: Severity
+    source_derived_severity: Severity
+    ai_inferred_severity: Optional[Severity] = None
+    severity_source: str = "source-derived"  # "source-derived" | "ai-refined" | "conflict-authoritative-kept"
+    notes: list[str] = []
+
+
+class ConfidenceBreakdown(BaseModel):
+    """
+    Separate confidence per dimension — never collapse these into one
+    misleading universal score.
+    """
+
+    source_confidence: ConfidenceLevel = ConfidenceLevel.UNKNOWN
+    classification_confidence: ConfidenceLevel = ConfidenceLevel.UNKNOWN
+    geospatial_confidence: ConfidenceLevel = ConfidenceLevel.UNKNOWN
+    population_confidence: ConfidenceLevel = ConfidenceLevel.UNKNOWN
+    resource_confidence: ConfidenceLevel = ConfidenceLevel.UNKNOWN
+
+
+class HumanReviewRecord(BaseModel):
+    incident_id: str
+    reasons: list[str] = []
+    status: str = "PENDING"  # PENDING | APPROVED | REJECTED
+    reviewer: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
+    decision: Optional[str] = None
+
+
 class AlertPackage(BaseModel):
     incident_id: str
     incident: IncidentReport
@@ -64,12 +145,20 @@ class AlertPackage(BaseModel):
     alert_official: str = ""
     affected_radius_km: float = 10.0
     impact_zone_geojson: Optional[dict] = None
+    impact_zone_is_estimate: bool = True
     map_html: Optional[str] = None
     pipeline_start: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     pipeline_duration_seconds: Optional[float] = None
     ai_disclaimer: str = (
         "AI-generated suggestions. " "Human verification required before deployment."
     )
+
+    # ── Safety / uncertainty surface (V2) ────────────────────
+    population_estimate: Optional[PopulationEstimate] = None
+    severity_assessment: Optional[SeverityAssessment] = None
+    confidence: ConfidenceBreakdown = Field(default_factory=ConfidenceBreakdown)
+    requires_human_review: bool = False
+    review_reasons: list[str] = []
 
 
 # ── NEW MODELS ADDED DAY 6 ────────────────────────────────

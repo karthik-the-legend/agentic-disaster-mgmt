@@ -82,7 +82,7 @@ class USGSFetcher:
             tsunami_risk = bool(props.get("tsunami", 0))
             disaster_type = DisasterType.TSUNAMI if tsunami_risk else DisasterType.EARTHQUAKE
 
-            return IncidentReport(
+            incident = IncidentReport(
                 id=f"usgs-{feature['id']}",
                 title=f"M{mag} Earthquake - {place}",
                 source="usgs",
@@ -97,6 +97,8 @@ class USGSFetcher:
                     f"Depth: {depth:.1f}km. Tsunami risk: {tsunami_risk}."
                 ),
             )
+            incident.apply_source_reliability()
+            return incident
         except (KeyError, IndexError, TypeError) as e:
             logger.warning(f"Could not parse USGS feature: {e}")
             return None

@@ -13,6 +13,48 @@
 > intelligence — geospatially-mapped resource plans, broadcast-ready alerts, and interactive
 > incident maps — in under 15 seconds.**
 
+**This is human-in-the-loop disaster decision support — not an autonomous
+emergency command system.** ADMS never auto-broadcasts an alert to the
+public; every output is a draft requiring human/official verification.
+
+---
+
+## 🛡 V2 safety model
+
+ADMS distinguishes what it *knows* from what it *estimates* from what it
+*infers*, and never collapses that distinction:
+
+| Kind | Example | Where it's tracked |
+|---|---|---|
+| Source-reported fact | "USGS reports M6.2 earthquake" | `IncidentReport.source`, `source_tier` |
+| Model-estimated | "Estimated affected population: ~82,000" | `PopulationEstimate` (always ships `method` + `confidence` + `error_margin_pct`) |
+| AI-generated draft | "Recommended: 12 ambulances" | `ResourceRecommendation` + `ai_disclaimer`, never auto-sent |
+
+Concretely:
+- **Severity can't be silently downgraded by an LLM.** `tools/severity_engine.py`
+  reconciles the AI's own risk assessment against the incident's
+  source-derived severity — for tier-1 authoritative sources (USGS, NWS),
+  a lower AI assessment is recorded as a conflict and the authoritative
+  value is kept, not overwritten.
+- **A deterministic human-review gate** (`tools/human_review.py`) flags an
+  incident — with explicit reasons — for low classification confidence,
+  compound events, severity conflicts, high-severity incidents from
+  low-reliability sources, high estimated population impact, or missing
+  coordinates. The dashboard shows *why*, not just a flag.
+- **Source reliability is tiered**, not uniform: `config/constants.py`
+  defines USGS/NWS as tier-1 authoritative down to manual entry as tier-4;
+  a news article can never silently override an authoritative feed.
+- **Impact zones are always labeled "estimated"** — a geometric
+  buffer/ellipse, not an official hazard boundary — both on the map legend
+  and in the underlying `AlertPackage`.
+- **Nothing in this codebase sends a public alert.** Alert generation
+  produces SMS/social/official-report drafts only; broadcasting is a
+  deliberately unimplemented, out-of-scope integration point.
+
+See [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for what's implemented vs. what's
+still on the roadmap (dedup/correlation engine, audit-log persistence, RAG
+claim validation, API auth — tracked there phase by phase).
+
 ---
 
 ## 🎬 Live Demo

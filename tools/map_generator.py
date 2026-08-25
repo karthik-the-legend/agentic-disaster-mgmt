@@ -77,11 +77,12 @@ def generate_incident_map(
         attr=tile_attr,
     )
 
-    # Layer 1: Impact Zone
+    # Layer 1: Estimated Impact Zone — a geometric buffer/ellipse, NOT an
+    # official hazard boundary. The dashed outline signals "approximation".
     if zone_geojson:
         GeoJson(
             zone_geojson,
-            name="Impact Zone",
+            name="Estimated Impact Zone (approximation)",
             style_function=lambda x: {
                 "fillColor": incident_color,
                 "color": incident_color,
@@ -89,7 +90,10 @@ def generate_incident_map(
                 "weight": 2,
                 "dashArray": "5 5",
             },
-            tooltip=f"Impact Zone: {radius_km:.0f}km radius",
+            tooltip=(
+                f"ESTIMATED impact zone: {radius_km:.0f}km radius "
+                "(geometric approximation, not an official boundary)"
+            ),
         ).add_to(m)
 
     # Layer 2: Incident Epicentre
@@ -190,13 +194,15 @@ def _incident_popup_html(incident: IncidentReport) -> str:
 
 
 def _resource_popup_html(resource: dict, label: str) -> str:
+    status = resource.get("operational_status", "UNKNOWN")
     return f"""
     <div style="font-family:monospace;font-size:12px">
       <b>{label}: {resource['name'][:50]}</b><br>
       <span style="color:#444">
         Distance: <b>{resource['distance_km']} km</b><br>
         ETA: ~{resource['travel_time_min']} min (avg 40km/h)<br>
-        Type: {resource['resource_type'].replace('_',' ').title()}
+        Type: {resource['resource_type'].replace('_',' ').title()}<br>
+        Operational status: <b>{status}</b> (OSM location data only, not a live feed)
       </span>
     </div>"""
 
@@ -214,11 +220,11 @@ def _legend_html(
       <div style="margin-bottom:6px;font-weight:bold">ADMS Live Map</div>
       <div>ID: {incident.id}</div>
       <div>Severity: {sev}</div>
-      <div>Zone: {radius_km:.0f}km radius</div>
-      <div>Hospitals: {hosp_count} nearby</div>
-      <div>NDRF: {ndrf_count} nearby</div>
+      <div>Zone: ~{radius_km:.0f}km radius (ESTIMATED, not official)</div>
+      <div>Hospitals: {hosp_count} nearby (status: unknown)</div>
+      <div>NDRF: {ndrf_count} nearby (status: unknown)</div>
       <hr style="border-color:#444;margin:6px 0">
-      <div style="color:#888">AI-generated. Verify before deployment.</div>
+      <div style="color:#888">AI-generated draft. Verify before deployment.</div>
       <div style="color:#555">Generated: {gen_time}</div>
     </div>"""
 

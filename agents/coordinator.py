@@ -4,11 +4,14 @@ import time
 from typing import AsyncIterator
 
 from tools.weather_fetcher import WeatherFetcher
-from tools.zone_mapper import zone_from_incident
+from tools.zone_mapper import zone_from_incident, estimate_population_in_zone
 from tools.resource_finder import find_nearest_resources
 from tools.map_generator import generate_incident_map
+from tools.severity_engine import reconcile_severity
+from tools.human_review import evaluate_review_requirement
 
-from config.schemas import IncidentReport, AlertPackage
+from config.constants import score_to_confidence_level
+from config.schemas import IncidentReport, AlertPackage, PopulationEstimate
 from agents.base import BaseAgent
 from agents.summarizer import SummarizerAgent
 from agents.classifier import ClassifierAgent
@@ -67,17 +70,18 @@ class CoordinatorAgent(BaseAgent):
 
         pkg = AlertPackage(incident_id=incident.id, incident=incident)
 
-        # Step 1: Enrich coordinates
+        # Step 1: Enrich coordinates + resolve source reliability
         try:
             enrich_incident_coordinates(incident)
         except Exception as e:
             self.log("geocode_failed", {"error": str(e)}, level="WARNING")
+        if incident.source_reliability is None:
+            incident.apply_source_reliability()
 
-        # Step 1b: Fetch weather context
+        # Step 1b: Fetch weather context (once — reused for allocation below)
         weather_context = "Not available"
         try:
-            wf = WeatherFetcher()
-            weather = wf.fetch_for_incident(incident)
+            weather = self.weather_fetcher.fetch_for_incident(incident)
             if weather:
                 weather_context = weather.to_prompt_string()
         except Exception as e:
@@ -94,7 +98,9 @@ class CoordinatorAgent(BaseAgent):
         # Step 3: PARALLEL — Summarize + Classify
         try:
             summary_task = asyncio.create_task(self.summarizer.summarize_async(incident))
-            classify_task = asyncio.create_task(self.classifier.classify_async(incident))
+            classify_task = asyncio.create_task(
+                self.classifier.classify_async(incident, plugin=plugin)
+            )
             summary, classification = await asyncio.gather(
                 summary_task, classify_task, return_exceptions=True
             )
@@ -111,31 +117,45 @@ class CoordinatorAgent(BaseAgent):
         pkg.summary = summary
         pkg.classification = classification
 
-        # Step 4: Allocate resources
+        # Step 3b: Reconcile severity — an AI assessment may never silently
+        # downgrade a severity derived from an authoritative source.
+        try:
+            pkg.severity_assessment = reconcile_severity(incident, summary)
+        except Exception as e:
+            self.log("severity_reconcile_failed", {"error": str(e)}, level="WARNING")
+
+        # Step 4: Create impact Zone (single source of truth for radius —
+        # used for both resource search and the map/geojson below)
+        zone_geojson, zone_radius = {}, 10.0
+        try:
+            zone_geojson, zone_radius = zone_from_incident(incident)
+            pkg.impact_zone_geojson = zone_geojson
+            pkg.affected_radius_km = zone_radius
+        except Exception as e:
+            self.log("zone_creation_failed", {"error": str(e)}, level="ERROR")
+
+        # Step 5: Allocate resources (single LLM call — previously this ran
+        # twice per incident, once without weather then again with it)
         try:
             alloc_result = self.allocator.allocate(
-                incident, summary, classification, weather_context=weather_context
+                incident,
+                summary,
+                classification,
+                weather_context=weather_context,
+                plugin=plugin,
             )
             pkg.resources = alloc_result.get("resources", [])
-            pkg.affected_radius_km = alloc_result.get("affected_radius_km", 10.0)
+            # Allocator may suggest a different affected_radius_km than the
+            # plugin's geo default; prefer the larger (more conservative) one.
+            alloc_radius = alloc_result.get("affected_radius_km", zone_radius)
+            pkg.affected_radius_km = max(zone_radius, alloc_radius)
         except Exception as e:
             self.log("allocator_failed", {"error": str(e)}, level="ERROR")
 
-        # Step 4b: Weather + Nearest Resources
-        weather_ctx = "Weather data not available"
+        # Step 6: Nearest resources — status is always UNKNOWN, never assumed
+        # operational, since OSM data is not a live availability feed.
         nearby_resources = []
         try:
-            weather = self.weather_fetcher.fetch_for_incident(incident)
-            if weather:
-                weather_ctx = weather.to_prompt_string()
-                alloc_with_weather = self.allocator.allocate(
-                    incident, summary, classification, weather_context=weather_ctx
-                )
-                pkg.resources = alloc_with_weather.get("resources", pkg.resources)
-                pkg.affected_radius_km = alloc_with_weather.get(
-                    "affected_radius_km", pkg.affected_radius_km
-                )
-
             if incident.lat and incident.lon:
                 nearby_resources = find_nearest_resources(
                     incident.lat,
@@ -144,19 +164,27 @@ class CoordinatorAgent(BaseAgent):
                     resource_type="all",
                     max_results=5,
                 )
+                for r in nearby_resources:
+                    r.setdefault("operational_status", "UNKNOWN")
             self.log(
                 "resources_found", {"incident_id": incident.id, "resources": len(nearby_resources)}
             )
         except Exception as e:
             self.log("geo_step_failed", {"error": str(e)}, level="WARNING")
 
-        # Step 4c: Create Zone + Generate Map
+        # Step 6b: Population estimate — always an approximation, never
+        # census-quality; ships with method/confidence/error-margin attached.
         try:
-            zone_geojson, zone_radius = zone_from_incident(incident)
-            pkg.impact_zone_geojson = zone_geojson
-            pkg.affected_radius_km = zone_radius
+            if zone_geojson:
+                est = estimate_population_in_zone(zone_geojson)
+                pkg.population_estimate = PopulationEstimate(estimated_population=est)
+        except Exception as e:
+            self.log("population_estimate_failed", {"error": str(e)}, level="WARNING")
+
+        # Step 7: Generate Map
+        try:
             pkg.map_html = generate_incident_map(
-                incident, zone_geojson, nearby_resources, zone_radius
+                incident, zone_geojson, nearby_resources, pkg.affected_radius_km
             )
             self.log(
                 "map_generated", {"incident_id": incident.id, "map_size_chars": len(pkg.map_html)}
@@ -164,7 +192,8 @@ class CoordinatorAgent(BaseAgent):
         except Exception as e:
             self.log("map_generation_failed", {"error": str(e)}, level="ERROR")
 
-        # Step 5: Generate alerts
+        # Step 8: Generate alerts (always DRAFT — this pipeline never
+        # auto-broadcasts; see AlertPackage.ai_disclaimer)
         try:
             alerts = self.alert_gen.generate(incident, summary, classification, pkg.resources)
             pkg.alert_sms = alerts.get("alert_sms", "")
@@ -175,7 +204,39 @@ class CoordinatorAgent(BaseAgent):
             fallback = self.alert_gen._fallback_alerts(incident)
             pkg.alert_sms = fallback["alert_sms"]
 
-        # Step 6: Store enriched incident in ChromaDB
+        # Step 9: Human review gate — deterministic, evaluated last so it can
+        # see classification, severity reconciliation, and population impact.
+        try:
+            review = evaluate_review_requirement(
+                incident, classification, pkg.severity_assessment, pkg.population_estimate
+            )
+            pkg.requires_human_review = bool(review.reasons)
+            pkg.review_reasons = review.reasons
+        except Exception as e:
+            self.log("human_review_eval_failed", {"error": str(e)}, level="WARNING")
+            pkg.requires_human_review = True
+            pkg.review_reasons = ["REVIEW_EVALUATION_FAILED"]
+
+        # Step 9b: Confidence breakdown — separate dimensions, never one
+        # collapsed universal score.
+        try:
+            pkg.confidence.source_confidence = score_to_confidence_level(
+                incident.source_reliability
+            )
+            pkg.confidence.classification_confidence = (
+                score_to_confidence_level(classification.confidence) if classification else None
+            ) or pkg.confidence.classification_confidence
+            pkg.confidence.geospatial_confidence = (
+                score_to_confidence_level(0.7) if incident.has_coordinates() else score_to_confidence_level(None)
+            )
+            if pkg.population_estimate:
+                pkg.confidence.population_confidence = pkg.population_estimate.confidence
+            if pkg.resources:
+                pkg.confidence.resource_confidence = score_to_confidence_level(0.6)
+        except Exception as e:
+            self.log("confidence_breakdown_failed", {"error": str(e)}, level="WARNING")
+
+        # Step 10: Store enriched incident in ChromaDB
         try:
             incident.processed = True
             self.store.add_incident(incident)
@@ -189,6 +250,7 @@ class CoordinatorAgent(BaseAgent):
                 "incident_id": incident.id,
                 "duration_s": pkg.pipeline_duration_seconds,
                 "sms_len": len(pkg.alert_sms),
+                "requires_human_review": pkg.requires_human_review,
             },
         )
         return pkg

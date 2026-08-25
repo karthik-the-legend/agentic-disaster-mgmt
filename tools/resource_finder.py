@@ -138,6 +138,11 @@ def _query_nearest(
                 "distance_km": dist,
                 "travel_time_min": travel_min,
                 "resource_type": resource_type,
+                # OSM data is a map of facility locations, not a live
+                # availability feed — never assume a mapped facility is
+                # currently operational.
+                "operational_status": "UNKNOWN",
+                "source": "openstreetmap",
             }
         )
 

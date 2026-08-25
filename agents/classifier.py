@@ -57,10 +57,11 @@ class ClassifierAgent(BaseAgent):
         result = self.classify(incident)
         return result.dict() if result else {"error": "Classification failed"}
 
-    def classify(self, incident: IncidentReport) -> ClassificationResult | None:
+    def classify(self, incident: IncidentReport, plugin=None) -> ClassificationResult | None:
         prompt = self._build_prompt({"incident": incident})
+        system_prompt = self._system_prompt_for(plugin)
         try:
-            raw = self._call_llm(prompt, system_prompt=SYSTEM_PROMPT, json_mode=True)
+            raw = self._call_llm(prompt, system_prompt=system_prompt, json_mode=True)
             return self._parse_result(incident.id, raw)
         except Exception as e:
             self.log("classify_failed", {"error": str(e)}, level="ERROR")
@@ -75,15 +76,28 @@ class ClassifierAgent(BaseAgent):
                 needs_human_review=True,
             )
 
-    async def classify_async(self, incident: IncidentReport) -> ClassificationResult | None:
+    async def classify_async(self, incident: IncidentReport, plugin=None) -> ClassificationResult | None:
         """Async version for parallel execution with Summarizer."""
         prompt = self._build_prompt({"incident": incident})
+        system_prompt = self._system_prompt_for(plugin)
         try:
-            raw = await self._call_llm_async(prompt, SYSTEM_PROMPT, json_mode=True)
+            raw = await self._call_llm_async(prompt, system_prompt, json_mode=True)
             return self._parse_result(incident.id, raw)
         except Exception as e:
             self.log("classify_async_failed", {"error": str(e)}, level="ERROR")
             return None
+
+    def _system_prompt_for(self, plugin) -> str:
+        """Append plugin-specific classification guidance, if any."""
+        if plugin is None:
+            return SYSTEM_PROMPT
+        try:
+            note = plugin.get_specific_prompts().get("classifier")
+        except Exception:
+            note = None
+        if not note:
+            return SYSTEM_PROMPT
+        return f"{SYSTEM_PROMPT}\n\nDISASTER-SPECIFIC GUIDANCE:\n{note}"
 
     def _build_prompt(self, input_data: dict) -> str:
         inc = input_data["incident"]

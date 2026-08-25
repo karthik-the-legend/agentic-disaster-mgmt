@@ -86,9 +86,19 @@ class AllocatorAgent(BaseAgent):
         summary: SummaryResult | None,
         classification: ClassificationResult | None,
         weather_context: str = "Not available",
+        plugin=None,
     ) -> dict:
         """
         Generate resource plan using RAG historical context.
+
+        Args:
+            plugin: Optional DisasterPlugin for this incident's disaster type.
+                    When provided, its get_relevant_resources() allowlist is
+                    enforced deterministically on the LLM's output — the
+                    model is instructed not to suggest irrelevant resource
+                    types, but that instruction is never trusted alone.
+                    Its get_specific_prompts()["allocator"] text (if any) is
+                    appended to the system prompt as domain-specific guidance.
 
         Returns dict with 'resources' list and 'affected_radius_km'.
         """
@@ -119,9 +129,20 @@ class AllocatorAgent(BaseAgent):
             historical_context=historical_context,
         )
 
+        system_prompt = SYSTEM_PROMPT
+        allowed_resources: set[str] | None = None
+        if plugin is not None:
+            try:
+                allowed_resources = set(plugin.get_relevant_resources())
+                plugin_note = plugin.get_specific_prompts().get("allocator")
+                if plugin_note:
+                    system_prompt = f"{SYSTEM_PROMPT}\n\nDISASTER-SPECIFIC GUIDANCE:\n{plugin_note}"
+            except Exception as e:
+                self.log("plugin_context_failed", {"error": str(e)}, level="WARNING")
+
         # Step 3: LLM call
         try:
-            raw = self._call_llm(prompt, system_prompt=SYSTEM_PROMPT, json_mode=True)
+            raw = self._call_llm(prompt, system_prompt=system_prompt, json_mode=True)
             data = self._parse_json_response(raw)
         except Exception as e:
             self.log("allocate_failed", {"error": str(e)}, level="ERROR")
@@ -129,11 +150,16 @@ class AllocatorAgent(BaseAgent):
 
         # Step 4: Parse ResourceRecommendation objects
         resources = []
+        rejected_types = []
         for r in data.get("resources", []):
             try:
+                resource_type = r["resource_type"]
+                if allowed_resources is not None and resource_type not in allowed_resources:
+                    rejected_types.append(resource_type)
+                    continue
                 resources.append(
                     ResourceRecommendation(
-                        resource_type=r["resource_type"],
+                        resource_type=resource_type,
                         quantity=int(r.get("quantity", 1)),
                         priority=int(r.get("priority", 3)),
                         deploy_radius_km=float(r.get("deploy_radius_km", 10.0)),
@@ -142,6 +168,13 @@ class AllocatorAgent(BaseAgent):
                 )
             except (KeyError, ValueError):
                 continue
+
+        if rejected_types:
+            self.log(
+                "resources_filtered_by_plugin",
+                {"incident_id": incident.id, "rejected": rejected_types},
+                level="WARNING",
+            )
 
         # Sort by priority (1 = highest)
         resources.sort(key=lambda x: x.priority)

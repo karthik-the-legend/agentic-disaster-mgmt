@@ -82,7 +82,7 @@ def _normalize_news(item: RawNewsItem) -> IncidentReport | None:
     # Generate stable ID from URL hash
     incident_id = f"news-{item.url_hash[:8]}"
 
-    return IncidentReport(
+    incident = IncidentReport(
         id=incident_id,
         title=item.title,
         source=f"newsapi:{item.source_name}",
@@ -93,6 +93,8 @@ def _normalize_news(item: RawNewsItem) -> IncidentReport | None:
         raw_text=text,
         processed=False,
     )
+    incident.apply_source_reliability()
+    return incident
 
 
 def _normalize_manual(raw: dict) -> IncidentReport | None:
@@ -109,7 +111,7 @@ def _normalize_manual(raw: dict) -> IncidentReport | None:
     severity = detect_severity(text_lower, disaster_type)
     uid = hashlib.md5(text.encode()).hexdigest()[:8]
 
-    return IncidentReport(
+    incident = IncidentReport(
         id=f"manual-{uid}",
         title=raw.get("title", text[:80]),
         source="manual",
@@ -121,6 +123,8 @@ def _normalize_manual(raw: dict) -> IncidentReport | None:
         timestamp=datetime.now(timezone.utc),
         raw_text=text,
     )
+    incident.apply_source_reliability()
+    return incident
 
 
 # ─────────────────────────────────────────────────────────────────────────────
