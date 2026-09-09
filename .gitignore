@@ -11,5 +11,12 @@ data/chroma_db/
 data/test_map.html
 
 .env
+# Any .env variant (.env.bak, .env.local, ...) — these hold real secrets.
+# .env.example is the only one that must stay tracked.
+.env.*
+!.env.example
+
+# Scratch output from manual API smoke-tests
+adms_result.json
 
 data/hospitals.geojson

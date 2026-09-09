@@ -314,8 +314,16 @@ class CoordinatorAgent(BaseAgent):
             pkg.alert_sms = alerts.get("alert_sms", "")
             pkg.alert_social = alerts.get("alert_social", "")
             pkg.alert_official = alerts.get("alert_official", "")
+            # generate() handles its own LLM failure internally and returns
+            # canned fallback text rather than raising, so "didn't raise"
+            # is NOT the same as "succeeded" here — record what actually
+            # happened, otherwise a total alert-generation failure shows
+            # up as a green tick in the execution trace.
+            used_fallback = alerts.get("used_fallback", False)
             pkg.agent_executions.append(self._exec_record(
-                "alert-generator", self.alert_gen.model, round(time.time() - t0, 3), True
+                "alert-generator", self.alert_gen.model, round(time.time() - t0, 3),
+                not used_fallback,
+                "LLM generation failed — emitted hardcoded fallback alerts" if used_fallback else None,
             ))
         except Exception as e:
             self.log("alert_gen_failed", {"error": str(e)}, level="ERROR")

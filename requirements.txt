@@ -10,6 +10,9 @@ uvicorn[standard]>=0.30.0
 requests>=2.32.0
 httpx>=0.27.0
 feedparser>=6.0.11
+# TLS — route verification through the OS cert store so HTTPS works
+# behind TLS-intercepting proxies/antivirus (see tools/ssl_compat.py)
+truststore>=0.9.0
 # Data & Validation
 pydantic>=2.7.0
 pydantic-settings>=2.3.0

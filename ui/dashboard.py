@@ -15,6 +15,13 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.getcwd())
 
+# Must run before any HTTPS call — the standalone (no-API) fallback mode
+# builds a CoordinatorAgent in-process, which needs TLS. See
+# tools/ssl_compat.py.
+from tools.ssl_compat import enable_system_cert_store
+
+enable_system_cert_store()
+
 import requests
 import streamlit as st
 import streamlit.components.v1 as components

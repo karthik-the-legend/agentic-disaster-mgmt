@@ -1,0 +1,12 @@
+line-length = 100
+
+[lint.per-file-ignores]
+# These two are process entry points. Both must call
+# enable_system_cert_store() (tools/ssl_compat.py) BEFORE any import that
+# can make an HTTPS request — in api/main.py, IncidentStore() is
+# constructed at import time and fetches the embedding model over TLS, so
+# the call genuinely cannot be moved below the imports. Ruff allows
+# sys.path manipulation in an import preamble but not a function call,
+# hence E402 here is expected and intentional rather than an oversight.
+"api/main.py" = ["E402"]
+"ui/dashboard.py" = ["E402"]

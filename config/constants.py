@@ -164,8 +164,13 @@ USGS_API_URL = os.getenv("USGS_API_URL", "https://earthquake.usgs.gov/fdsnws/eve
 CHROMA_DB_PATH = os.getenv("CHROMA_DB_PATH", "./data/chroma_db")
 # ── GROQ CONFIGURATION ───────────────────────────────────
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_MODEL_FAST = os.getenv("GROQ_MODEL_FAST", "llama-3.1-8b-instant")
-GROQ_MODEL_SMART = os.getenv("GROQ_MODEL_SMART", "llama-3.3-70b-versatile")
+# Groq retires models over time. The previous defaults
+# (llama-3.1-8b-instant / llama-3.3-70b-versatile) were decommissioned and
+# now return 404 model_not_found, which silently degraded every agent to
+# its fallback path. Verified available and working with JSON mode against
+# the live /v1/models catalogue — re-check there if these 404 in future.
+GROQ_MODEL_FAST = os.getenv("GROQ_MODEL_FAST", "openai/gpt-oss-20b")
+GROQ_MODEL_SMART = os.getenv("GROQ_MODEL_SMART", "openai/gpt-oss-120b")
 
 MODEL_FAST = os.getenv("OPENAI_MODEL_FAST", "gpt-4o-mini")
 MODEL_SMART = os.getenv("OPENAI_MODEL_SMART", "gpt-4o")

@@ -44,7 +44,16 @@ class AlertGeneratorAgent(BaseAgent):
     """
 
     def __init__(self):
-        super().__init__(name="alert-generator", model=MODEL_FAST, temperature=0.2)
+        # This agent asks for a 400-600 word official report PLUS an SMS and
+        # a social post, all inside a single JSON object — far more output
+        # than the 1000-token global default allows. Truncated output is
+        # invalid JSON, which the provider rejects outright
+        # (json_validate_failed), silently dropping every alert to the
+        # hardcoded fallback. Reasoning-capable models make this worse,
+        # since reasoning tokens also count against the budget.
+        super().__init__(
+            name="alert-generator", model=MODEL_FAST, temperature=0.2, max_tokens=4000
+        )
 
     def run(self, input_data: dict) -> dict:
         return self.generate(**input_data)
@@ -123,6 +132,7 @@ class AlertGeneratorAgent(BaseAgent):
             "alert_sms": sms,
             "alert_social": social,
             "alert_official": report,
+            "used_fallback": False,
         }
 
     def _enforce_limit(self, text: str, limit: int) -> str:
@@ -162,6 +172,13 @@ class AlertGeneratorAgent(BaseAgent):
             "alert_sms": sms,
             "alert_social": sms + " #DisasterAlert",
             "alert_official": f"ALERT: {incident.title}\nLocation: {incident.location}\nPlease follow local authority guidance.",
+            # Callers MUST be able to tell a real generation from this
+            # canned degraded output. generate() catches its own LLM
+            # errors and returns this, so without an explicit signal a
+            # silent fallback is indistinguishable from success in
+            # AlertPackage.agent_executions — which is exactly how a
+            # total alert-generation failure went unnoticed before.
+            "used_fallback": True,
         }
 
     def _build_prompt(self, input_data: dict) -> str:

@@ -8,6 +8,14 @@ import os
 # Fix for Streamlit Cloud / any deployment environment
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# Must run before anything makes an HTTPS call. IncidentStore() below is
+# constructed at import time and fetches the embedding model over TLS, so
+# on a machine behind a TLS-intercepting proxy/antivirus the API would
+# otherwise fail to boot entirely. See tools/ssl_compat.py.
+from tools.ssl_compat import enable_system_cert_store
+
+enable_system_cert_store()
+
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
