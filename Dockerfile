@@ -38,7 +38,11 @@ USER adms
 
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -f http://localhost:8000/health || exit 1
+# Managed hosts (Render, Fly, Cloud Run, Heroku) assign a port via $PORT and
+# route only to that port — a hardcoded one makes the deploy look healthy
+# while every request 502s. Shell form so $PORT actually expands; falls back
+# to 8000 so docker-compose and local runs are unaffected.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+    CMD curl -f "http://localhost:${PORT:-8000}/health" || exit 1
 
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uvicorn api.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
