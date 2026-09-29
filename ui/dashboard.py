@@ -562,8 +562,10 @@ def render_header():
     now = datetime.now(timezone.utc).strftime("%H:%M:%S")
     cc = "#ff2d55" if nc > 0 else "rgba(255,255,255,.28)"
     hc = "#ff9500" if nh > 0 else "rgba(255,255,255,.28)"
-    ac = "#30d158" if ok else "#ff2d55"
-    at = "ONLINE" if ok else "OFFLINE"
+    # No API is the normal hosted-demo setup (the pipeline runs in-process),
+    # so label it neutrally rather than as a red failure.
+    ac = "#30d158" if ok else "#64d2ff"
+    at = "ONLINE" if ok else "STANDALONE"
     st.markdown(
         f"""
 <div class="hdr">
@@ -1244,8 +1246,8 @@ def render_right():
     stored = h.get("incidents_stored", len(pkgs))
     last_ts = h.get("timestamp", "")
     last_fmt = last_ts[11:19] if len(last_ts) >= 19 else "—"
-    ac = "#30d158" if ok else "#ff2d55"
-    at = "ONLINE" if ok else "OFFLINE"
+    ac = "#30d158" if ok else "#64d2ff"
+    at = "ONLINE" if ok else "STANDALONE"
 
     st.markdown(
         '<div class="sec-lbl"><div class="sec-accent"></div>Agent Pipeline</div>',
@@ -1337,14 +1339,15 @@ def render_right():
     if not ok:
         st.markdown(
             """
-<div style="margin-top:12px;background:rgba(255,149,0,.07);
-            border:1px solid rgba(255,149,0,.28);border-radius:6px;
+<div style="margin-top:12px;background:rgba(100,210,255,.06);
+            border:1px solid rgba(100,210,255,.25);border-radius:6px;
             padding:12px 14px;font-family:'Space Grotesk',sans-serif;
-            font-size:0.8rem;color:rgba(255,190,100,.85);line-height:1.75">
-  <span style="color:#ff9500;font-weight:700">⚠ API Offline</span><br>
-  Start the backend:<br>
-  <code style="background:rgba(255,255,255,.07);padding:2px 7px;border-radius:3px;color:#ffc86e;font-size:0.75rem">uvicorn api.main:app --port 8000</code><br>
-  Dashboard works in standalone mode.
+            font-size:0.8rem;color:rgba(190,230,255,.85);line-height:1.75">
+  <span style="color:#64d2ff;font-weight:700">ℹ Standalone mode</span><br>
+  The agent pipeline runs inside this dashboard — no separate backend
+  needed. Click <b>Mock Data</b> or paste an alert to try it.<br>
+  <span style="color:rgba(255,255,255,.4);font-size:0.72rem">Optional REST/WebSocket API:
+  <code style="background:rgba(255,255,255,.07);padding:1px 6px;border-radius:3px;color:rgba(190,230,255,.7)">uvicorn api.main:app --port 8000</code></span>
 </div>""",
             unsafe_allow_html=True,
         )
