@@ -2,11 +2,11 @@
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Tests](https://img.shields.io/badge/tests-32%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-147%20passing-brightgreen)
 ![Last Commit](https://img.shields.io/github/last-commit/karthik-the-legend/agentic-disaster-mgmt)
-[![Live Demo](https://img.shields.io/badge/🚀_Live_Demo-Streamlit-orange)](https://karthik-the-legend-adms-dashboard.streamlit.app)
+[![Live Demo](https://img.shields.io/badge/🚀_Live_Demo-Streamlit-orange)](https://agentic-disaster-mgmt-swvejr5mynuab8flfgkmub.streamlit.app)
 
-🔗 **[Live Dashboard](https://karthik-the-legend-adms-dashboard.streamlit.app)**
+🔗 **[Live Dashboard](https://agentic-disaster-mgmt-swvejr5mynuab8flfgkmub.streamlit.app)**
 
 > **In the first 30 minutes of a disaster, the bottleneck isn't resources — it's information.
 > This system deploys 5 AI agents in parallel to convert raw alert chaos into actionable
@@ -59,8 +59,7 @@ claim validation, API auth — tracked there phase by phase).
 
 ## 🎬 Live Demo
 
-🔗 **[Live Demo](https://img.shields.io/badge/🚀_Live_Demo-Streamlit-orange)
-** | 📹 **[2-min Demo Video](https://karthik-the-legend-adms-dashboard.streamlit.app)**
+🔗 **[Live Demo](https://agentic-disaster-mgmt-swvejr5mynuab8flfgkmub.streamlit.app)** | 📝 **[Demo walkthrough script](DEMO_SCRIPT.md)**
 
 ![Dashboard Screenshot](screenshots/01_dashboard.png)
 
@@ -91,14 +90,14 @@ ChromaDB Vectors ────→ Alert Generator
 
 | Category | Technology |
 |---|---|
-| LLM | Groq (llama-3.1-8b-instant / llama-3.3-70b-versatile) |
+| LLM | Groq (`openai/gpt-oss-20b` fast / `openai/gpt-oss-120b` smart — set via `GROQ_MODEL_FAST` / `GROQ_MODEL_SMART`) |
 | Agent Framework | LangChain + Custom BaseAgent |
 | Vector Store | ChromaDB + local sentence-transformers (all-MiniLM-L6-v2) |
 | Geospatial | GeoPandas, Folium, Shapely, PyProj |
 | API | FastAPI + WebSocket |
 | Dashboard | Streamlit |
 | Data Sources | NewsAPI, USGS, OpenWeatherMap, OSM Overpass |
-| Deploy | Docker, Streamlit Community Cloud |
+| Deploy | Docker / docker-compose, Streamlit Community Cloud, Render blueprint (`render.yaml`) |
 
 ---
 
@@ -106,7 +105,7 @@ ChromaDB Vectors ────→ Alert Generator
 
 ### Option 1: Docker (Recommended)
 ```bash
-git clone https://github.com/YOUR_USERNAME/agentic-disaster-mgmt
+git clone https://github.com/karthik-the-legend/agentic-disaster-mgmt
 cd agentic-disaster-mgmt
 cp .env.example .env          # Add your API keys
 docker compose up -d
@@ -133,7 +132,7 @@ streamlit run ui/dashboard.py --server.port 8501
 
 | Key | Free Tier | Register At |
 |---|---|---|
-| `GROQ_API_KEY` | Free tier (llama-3.1/3.3) | [console.groq.com](https://console.groq.com) |
+| `GROQ_API_KEY` | Free tier (gpt-oss-20b / 120b) | [console.groq.com](https://console.groq.com) |
 | `NEWS_API_KEY` | 100 req/day | [newsapi.org](https://newsapi.org) |
 | `WEATHER_API_KEY` | 60 req/min | [openweathermap.org](https://openweathermap.org) |
 | `USGS_API_URL` | Free, no key | [earthquake.usgs.gov](https://earthquake.usgs.gov) |
@@ -212,7 +211,7 @@ agentic-disaster-mgmt/
 │       ├── earthquake.py
 │       └── fire.py
 ├── api/
-│   └── main.py                 # FastAPI — 8 endpoints + WebSocket
+│   └── main.py                 # FastAPI — 9 endpoints + WebSocket
 ├── config/
 │   ├── schemas.py              # Pydantic models
 │   └── plugin_registry.py
@@ -223,7 +222,9 @@ agentic-disaster-mgmt/
 │   └── resource_finder.py      # OSM hospital/NDRF lookup
 ├── ui/
 │   └── dashboard.py            # Streamlit 3-panel dashboard
-├── tests/                      # 32 pytest tests
+├── tests/                      # 147 offline pytest tests
+├── scripts/
+│   └── smoke/                  # manual live-API checks (not run by pytest)
 ├── data/
 │   └── mock_incidents.json
 ├── Dockerfile
@@ -248,8 +249,12 @@ See [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for full details.
 
 ```bash
 python -m pytest tests/ -v --tb=short
-# Expected: 32 passed
+# Expected: 147 passed
 ```
+
+`scripts/smoke/` holds manual end-to-end checks that call live APIs and use
+your API quota. Run them from the repo root as modules, e.g.
+`python -m scripts.smoke.pipeline`.
 
 ---
 

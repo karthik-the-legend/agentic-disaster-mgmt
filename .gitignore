@@ -3,6 +3,11 @@
 
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Local Claude Code config (preview launch settings)
+.claude/
 
 data/news_cache.json
 
