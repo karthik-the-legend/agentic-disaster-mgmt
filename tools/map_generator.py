@@ -16,24 +16,18 @@ SEVERITY_COLORS = {
     "low": "#00cc44",
 }
 
-# Tile layers: CRITICAL/HIGH gets dark dramatic theme, others get clean light theme
+# Tile layers per severity. All use the standard OpenStreetMap tiles, which
+# need no API key: CARTO's basemaps.cartocdn.com dark/light tiles now require
+# one and render an "API KEY REQUIRED" watermark over the whole map without it.
+_OSM_TILES = (
+    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "© OpenStreetMap contributors",
+)
 TILE_LAYERS = {
-    "critical": (
-        "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-        "© OpenStreetMap © CartoDB",
-    ),
-    "high": (
-        "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-        "© OpenStreetMap © CartoDB",
-    ),
-    "medium": (
-        "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-        "© OpenStreetMap © CartoDB",
-    ),
-    "low": (
-        "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-        "© OpenStreetMap © CartoDB",
-    ),
+    "critical": _OSM_TILES,
+    "high": _OSM_TILES,
+    "medium": _OSM_TILES,
+    "low": _OSM_TILES,
 }
 
 
