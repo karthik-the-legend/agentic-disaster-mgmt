@@ -4,14 +4,12 @@
 # Render reads this file and pre-fills the service; you only supply the
 # secret values (marked sync: false below), which are never committed.
 #
-# NOTE ON PLAN: `free` gives 512MB RAM. This service loads a
-# sentence-transformers embedding model (via torch) at startup, which is
-# a genuinely tight fit — see KNOWN_ISSUES.md. If the service is OOM-killed
-# during startup, upgrade `plan` to `starter` or switch the embedding
-# backend to ONNX (lighter, no torch).
+# NOTE ON PLAN: `free` gives 512MB RAM. v3 no longer loads torch, but this
+# has not been measured on Render; move to `starter` if it runs out of memory.
+# Free services also sleep when idle, which pauses the live feed.
 #
 # NOTE ON STORAGE: the free plan has no persistent disk, so ChromaDB's
-# data under /app/data/chroma_db is ephemeral and resets on every deploy
+# data and the SQLite file (reviews, activity log) are ephemeral and resets on every deploy
 # and restart. Fine for a demo; add a Render Disk on a paid plan to keep it.
 
 services:
@@ -32,8 +30,6 @@ services:
       # pipeline degrades gracefully rather than failing.
       - key: NEWS_API_KEY
         sync: false
-      - key: WEATHER_API_KEY
-        sync: false
 
       # Optional API auth. Set a value to require an X-API-Key header on
       # the mutating endpoints (/process, /ingest/poll, review). Leave
@@ -41,8 +37,7 @@ services:
       - key: ADMS_API_KEY
         sync: false
 
-      # Set this to your Streamlit dashboard's URL once it exists, so the
-      # API is not left wide open to any origin.
+      # Only needed if another site calls this API from a browser.
       - key: CORS_ALLOWED_ORIGINS
         sync: false
 
@@ -56,9 +51,3 @@ services:
         value: openai/gpt-oss-20b
       - key: GROQ_MODEL_SMART
         value: openai/gpt-oss-120b
-
-      # Keep the model cache inside the writable app dir (the container
-      # runs as a non-root user, so the default ~/.cache path can be
-      # read-only depending on the platform).
-      - key: HF_HOME
-        value: /app/data/hf_cache

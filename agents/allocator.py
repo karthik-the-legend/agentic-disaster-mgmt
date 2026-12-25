@@ -19,7 +19,7 @@ RESOURCE CATEGORIES (use exact keys):
 - medical_teams: Doctors, paramedics, field hospitals
 - rescue_boats: Inflatable boats, speedboats for water rescue
 - helicopters: Air rescue, supply drops, reconnaissance
-- food_water_packs: Emergency food and water supplies (units = packs for 100 people)
+- food_water_packs: Emergency food and water supplies (1 pack feeds 100 people)
 - evacuation_buses: Each bus carries 50 people
 - fire_trucks: Fire suppression, hazmat
 - search_rescue_teams: NDRF/SDRF ground search teams
@@ -30,6 +30,8 @@ RULES:
 2. Quantities must be realistic given the scale described
 3. Priority 1 = deploy immediately, Priority 5 = if situation escalates
 4. Use historical data when provided — it reflects what actually worked
+5. Most people in the area will not need rescue or evacuation. Do not state how many are affected, displaced or injured unless the incident says so. The only population figure you may quote is the one given
+6. Keep each reasoning to one plain sentence
 
 DISCLAIMER: Always include this exact text as "disclaimer":
 "These are AI-generated suggestions. Human verification required before deployment."
@@ -42,7 +44,7 @@ Respond ONLY with valid JSON:
       "quantity": 8,
       "priority": 1,
       "deploy_radius_km": 15,
-      "reasoning": "8 medical teams needed for estimated 50,000 affected population"
+      "reasoning": "Triage and first aid at relief camps in the flooded wards"
     }
   ],
   "affected_radius_km": 15.0,
@@ -55,6 +57,8 @@ Type: {disaster_type} | Severity: {severity}
 Location: {location}
 Summary: {summary}
 Key Facts: {key_facts}
+
+People in towns inside the area: {population}
 
 CURRENT WEATHER (if available): {weather_context}
 
@@ -88,6 +92,7 @@ class AllocatorAgent(BaseAgent):
         classification: ClassificationResult | None,
         weather_context: str = "Not available",
         plugin=None,
+        population: int | None = None,
     ) -> dict:
         """
         Generate resource plan using RAG historical context.
@@ -110,7 +115,15 @@ class AllocatorAgent(BaseAgent):
             f"{incident.disaster_type} {incident.location} "
             f"resource allocation {incident.severity}"
         )
-        similar = self.store.search_similar(query, n_results=3)
+        # Same hazard only, and never the bundled sample incidents: they are
+        # invented, so they must not pass for evidence.
+        similar = self.store.search_similar(
+            query,
+            n_results=3,
+            exclude_id=incident.id,
+            disaster_type=str(getattr(incident.disaster_type, "value", incident.disaster_type)),
+            include_samples=False,
+        )
         historical_context = self._format_historical(similar)
         rag_confidence = evidence_confidence(similar)
         rag_citations = build_citations(similar)
@@ -130,6 +143,7 @@ class AllocatorAgent(BaseAgent):
             location=incident.location,
             summary=summary.summary if summary else incident.raw_text[:300],
             key_facts="\n".join(f"- {f}" for f in (summary.key_facts if summary else [])),
+            population=f"about {population:,}" if population else "not known",
             weather_context=weather_context,
             historical_context=historical_context,
         )
@@ -151,8 +165,11 @@ class AllocatorAgent(BaseAgent):
             data = self._parse_json_response(raw)
         except Exception as e:
             self.log("allocate_failed", {"error": str(e)}, level="ERROR")
+            baseline = plugin.baseline_resources(incident.severity) if plugin else []
             return {
-                "resources": [], "affected_radius_km": 10.0,
+                "resources": [ResourceRecommendation(**r) for r in baseline],
+                "affected_radius_km": 0.0,
+                "used_fallback": True,
                 "rag_confidence": rag_confidence, "rag_citations": rag_citations,
             }
 
@@ -189,7 +206,7 @@ class AllocatorAgent(BaseAgent):
 
         return {
             "resources": resources,
-            "affected_radius_km": data.get("affected_radius_km", 10.0),
+            "affected_radius_km": data.get("affected_radius_km", 0.0),
             "total_affected": data.get("total_estimated_affected"),
             "disclaimer": data.get("disclaimer", "AI-generated. Human verification required."),
             "rag_confidence": rag_confidence,

@@ -6,9 +6,11 @@ __pycache__/
 .ruff_cache/
 .streamlit/
 data/chroma_db/
+data/adms.sqlite3*
 data/news_cache.json
 data/hospitals.geojson
 .env
+.env.bak
 screenshots/
 notebooks/
 *.md

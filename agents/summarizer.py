@@ -16,7 +16,7 @@ CRITICAL RULES:
 5. Use HIGH when: evacuation advisory issued, fatalities, magnitude 6+, severe flooding, forest fire above 100 hectares with evacuation ordered, tsunami watch with coastal evacuation ordered regardless of wave height
 6. Use MEDIUM when: warnings issued, moderate damage, injuries reported, water levels near warning threshold, highway blocked with vehicles stranded, tsunami watch with waves under 1m
 7. Use LOW when: advisories only, no damage, no casualties, no blockages
-8. immediate_action must be a single sentence starting with a verb
+8. immediate_action must be a single sentence starting with a verb, and no stronger than the source. Only say "evacuate" if the source orders or advises it; otherwise give the precaution the source implies, such as avoiding the area
 9. If information is not explicitly stated in the source text, do not include it
 10. Respond ONLY with valid JSON matching the schema — no other text
 
@@ -27,7 +27,7 @@ JSON SCHEMA:
   "immediate_risk": "HIGH",
   "location_refined": "More precise location or null",
   "casualties_mentioned": "Exact quote or null",
-  "immediate_action": "Evacuate residents within 2km of riverbank immediately"
+  "immediate_action": "Stay away from the riverbank and follow official instructions"
 }"""
 
 
@@ -115,5 +115,7 @@ class SummarizerAgent(BaseAgent):
             summary=data.get("summary", ""),
             key_facts=data.get("key_facts", []),
             immediate_risk=immediate_risk,
-            affected_population_estimate=data.get("location_refined"),
+            location_refined=data.get("location_refined"),
+            casualties_mentioned=data.get("casualties_mentioned"),
+            immediate_action=data.get("immediate_action"),
         )

@@ -25,3 +25,6 @@ data/test_map.html
 adms_result.json
 
 data/hospitals.geojson
+
+# Local database (incidents, drafts, audit log)
+data/adms.sqlite3*

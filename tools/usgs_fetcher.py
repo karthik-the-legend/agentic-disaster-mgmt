@@ -2,10 +2,16 @@ from datetime import datetime, timezone, timedelta
 import logging
 import requests
 
-from config.constants import USGS_SEVERITY_MAP, Severity, DisasterType
+from config.constants import SEVERITY_ORDER, USGS_SEVERITY_MAP, Severity, DisasterType
 from config.schemas import IncidentReport
 
 logger = logging.getLogger(__name__)
+
+PAGER_SEVERITY = {
+    "yellow": Severity.MEDIUM,
+    "orange": Severity.HIGH,
+    "red": Severity.CRITICAL,
+}
 
 
 class USGSFetcher:
@@ -23,6 +29,7 @@ class USGSFetcher:
         min_magnitude: float = 4.5,
         hours_back: int = 24,
         limit: int = 20,
+        raise_errors: bool = False,
     ) -> list[IncidentReport]:
         """
         Fetch recent earthquakes and return as IncidentReport list.
@@ -53,6 +60,8 @@ class USGSFetcher:
             data = resp.json()
         except requests.RequestException as e:
             logger.error(f"USGS fetch failed: {e}")
+            if raise_errors:
+                raise
             return []
 
         features = data.get("features", [])
@@ -77,10 +86,17 @@ class USGSFetcher:
             place = props.get("place", "Unknown location")
             time_ms = props.get("time", 0)
 
+            # PAGER estimates losses from shaking and exposed population, so it
+            # can raise the magnitude-only severity (never lower it).
             severity = self._magnitude_to_severity(mag)
+            pager = PAGER_SEVERITY.get(props.get("alert"))
+            if pager and SEVERITY_ORDER[pager] > SEVERITY_ORDER[severity]:
+                severity = pager
 
-            tsunami_risk = bool(props.get("tsunami", 0))
-            disaster_type = DisasterType.TSUNAMI if tsunami_risk else DisasterType.EARTHQUAKE
+            # USGS sets this flag for large events in oceanic regions. Its own
+            # docs say it does NOT mean a tsunami exists, so the incident stays
+            # an earthquake and the note tells people where to check.
+            tsunami_flag = bool(props.get("tsunami", 0))
 
             incident = IncidentReport(
                 id=f"usgs-{feature['id']}",
@@ -89,13 +105,21 @@ class USGSFetcher:
                 location=place,
                 lat=lat,
                 lon=lon,
-                disaster_type=disaster_type,
+                disaster_type=DisasterType.EARTHQUAKE,
                 severity=severity,
                 timestamp=datetime.fromtimestamp(time_ms / 1000, tz=timezone.utc),
                 raw_text=(
                     f"Magnitude {mag} earthquake reported {place}. "
-                    f"Depth: {depth:.1f}km. Tsunami risk: {tsunami_risk}."
+                    f"Depth: {depth:.1f}km."
+                    + (
+                        " USGS flags this as a large event in an oceanic region: check the"
+                        " responsible tsunami warning centre. This flag is not a tsunami warning."
+                        if tsunami_flag
+                        else ""
+                    )
                 ),
+                source_url=props.get("url"),
+                metrics={"magnitude": float(mag), "depth_km": round(float(depth), 1)},
             )
             incident.apply_source_reliability()
             return incident

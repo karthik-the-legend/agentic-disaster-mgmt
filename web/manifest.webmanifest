@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "ADMS: Agentic Disaster Management",
+  "short_name": "ADMS",
+  "description": "Live disaster alerts for India and the world, with reviewed AI drafts for response teams.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e8edeb",
+  "theme_color": "#0a5a69",
+  "categories": ["utilities", "news", "weather"],
+  "icons": [
+    {"src": "/web/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/web/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/web/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Report incident", "url": "/?report=1"},
+    {"name": "Review queue", "url": "/?tab=review"}
+  ]
+}

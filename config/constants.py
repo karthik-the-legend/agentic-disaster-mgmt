@@ -13,6 +13,11 @@ class DisasterType(str, Enum):
     CYCLONE = "cyclone"
     TSUNAMI = "tsunami"
     LANDSLIDE = "landslide"
+    AVALANCHE = "avalanche"
+    STORM = "storm"  # severe weather: thunderstorm, heavy rain, snow, wind, fog
+    VOLCANO = "volcano"
+    HEATWAVE = "heatwave"
+    DROUGHT = "drought"
     UNKNOWN = "unknown"
 
 
@@ -44,6 +49,11 @@ DISASTER_KEYWORDS = {
     DisasterType.CYCLONE: ["cyclone", "hurricane", "typhoon", "storm surge"],
     DisasterType.TSUNAMI: ["tsunami", "tidal wave", "wave surge"],
     DisasterType.LANDSLIDE: ["landslide", "mudslide", "rockfall"],
+    DisasterType.AVALANCHE: ["avalanche"],
+    DisasterType.STORM: ["thunderstorm", "tornado", "blizzard", "hailstorm", "squall", "cloudburst"],
+    DisasterType.VOLCANO: ["volcano", "volcanic", "eruption", "lava"],
+    DisasterType.HEATWAVE: ["heatwave", "heat wave", "extreme heat"],
+    DisasterType.DROUGHT: ["drought"],
 }
 
 
@@ -63,6 +73,9 @@ class SourceTier(str, Enum):
 SOURCE_RELIABILITY: dict[str, tuple[SourceTier, float]] = {
     "usgs": (SourceTier.TIER1_AUTHORITATIVE, 0.95),
     "nws": (SourceTier.TIER1_AUTHORITATIVE, 0.95),
+    "sachet": (SourceTier.TIER1_AUTHORITATIVE, 0.95),  # NDMA India, CAP alerts from SDMAs/IMD/CWC
+    "gdacs": (SourceTier.TIER1_AUTHORITATIVE, 0.90),  # UN / European Commission
+    "eonet": (SourceTier.TIER2_OFFICIAL, 0.80),  # NASA, curated from other agencies
     "newsapi": (SourceTier.TIER3_NEWS, 0.55),
     "manual": (SourceTier.TIER4_UNVERIFIED, 0.40),
 }
@@ -177,7 +190,9 @@ MODEL_SMART = os.getenv("OPENAI_MODEL_SMART", "gpt-4o")
 
 MAX_RETRIES = 3
 RETRY_BASE_DELAY = 1.0
-MAX_TOKENS = 1000
+# Reasoning tokens count against this budget on gpt-oss models, so 1000
+# regularly truncated the JSON.
+MAX_TOKENS = 2500
 TEMPERATURE = 0.1
 
 # ── TIMEOUTS (V2 Phase 6) ─────────────────────────────────────
@@ -191,5 +206,14 @@ HTTP_FETCH_TIMEOUT_SECONDS = float(os.getenv("HTTP_FETCH_TIMEOUT_SECONDS", "15")
 # down a real deployment.
 ADMS_API_KEY = os.getenv("ADMS_API_KEY") or None
 _cors_env = os.getenv("CORS_ALLOWED_ORIGINS", "").strip()
-CORS_ALLOWED_ORIGINS = [o.strip() for o in _cors_env.split(",") if o.strip()] or ["*"]
+# Unset = same-origin only. The web app is served by this API and the
+# Streamlit demo calls it server-side, so neither needs CORS. A "*" default
+# let any website the operator visited drive an unauthenticated local API.
+CORS_ALLOWED_ORIGINS = [o.strip() for o in _cors_env.split(",") if o.strip()]
 RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "20"))
+
+# ── LIVE FEED + STORAGE (V3) ──────────────────────────────────
+HTTP_USER_AGENT = "adms-disaster-support/3.0"
+ADMS_DB_PATH = os.getenv("ADMS_DB_PATH", "./data/adms.sqlite3")
+FEED_ENABLED = os.getenv("FEED_ENABLED", "1") not in ("0", "false", "False")
+FEED_INTERVAL_SECONDS = max(60, int(os.getenv("FEED_INTERVAL_SECONDS", "300")))

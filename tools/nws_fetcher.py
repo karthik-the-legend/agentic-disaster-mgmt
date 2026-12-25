@@ -1,117 +1,133 @@
-import feedparser
 import hashlib
 import logging
-import re
-import requests
 from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 
-from config.constants import DisasterType, HTTP_FETCH_TIMEOUT_SECONDS, Severity
+import requests
+
+from config.constants import HTTP_FETCH_TIMEOUT_SECONDS, HTTP_USER_AGENT, DisasterType, Severity
 from config.schemas import IncidentReport
 
 logger = logging.getLogger(__name__)
 
-# NWS alert type -> DisasterType mapping
-NWS_TYPE_MAP = {
-    "flood warning": DisasterType.FLOOD,
-    "flood watch": DisasterType.FLOOD,
-    "flash flood warning": DisasterType.FLOOD,
-    "tornado warning": DisasterType.CYCLONE,
-    "hurricane warning": DisasterType.CYCLONE,
-    "typhoon warning": DisasterType.CYCLONE,
-    "fire weather watch": DisasterType.FIRE,
-    "red flag warning": DisasterType.FIRE,
-    "tsunami warning": DisasterType.TSUNAMI,
-}
-
-NWS_SEVERITY_MAP = {
-    "warning": Severity.HIGH,
-    "watch": Severity.MEDIUM,
-    "advisory": Severity.LOW,
-    "statement": Severity.LOW,
-}
+# First match wins, so specific phrases come before general ones.
+NWS_TYPE_MAP = [
+    ("tsunami", DisasterType.TSUNAMI),
+    ("hurricane", DisasterType.CYCLONE),
+    ("typhoon", DisasterType.CYCLONE),
+    ("tropical storm", DisasterType.CYCLONE),
+    ("storm surge", DisasterType.CYCLONE),
+    ("flood", DisasterType.FLOOD),
+    ("debris flow", DisasterType.LANDSLIDE),
+    ("avalanche", DisasterType.AVALANCHE),
+    ("fire weather", DisasterType.FIRE),
+    ("red flag", DisasterType.FIRE),
+    ("fire warning", DisasterType.FIRE),
+    ("extreme heat", DisasterType.HEATWAVE),
+    ("excessive heat", DisasterType.HEATWAVE),
+    ("ashfall", DisasterType.VOLCANO),
+    ("volcano", DisasterType.VOLCANO),
+    ("tornado", DisasterType.STORM),
+    ("thunderstorm", DisasterType.STORM),
+    ("blizzard", DisasterType.STORM),
+    ("winter storm", DisasterType.STORM),
+    ("ice storm", DisasterType.STORM),
+    ("snow squall", DisasterType.STORM),
+    ("high wind", DisasterType.STORM),
+    ("dust storm", DisasterType.STORM),
+]
 
 
 class NWSFetcher:
     """
-    Parses NWS Atom RSS feed for severe weather alerts.
-    Feed URL: https://alerts.weather.gov/cap/us.php?x=1
+    Active US weather alerts from the National Weather Service API.
+    https://www.weather.gov/documentation/services-web-api — no key needed.
+
+    The Atom feed this used to read (alerts.weather.gov) has been retired and
+    no longer resolves, so the source had been silently returning nothing.
     """
 
-    FEED_URL = "https://alerts.weather.gov/cap/us.php?x=1"
+    URL = "https://api.weather.gov/alerts/active"
+
+    def __init__(self):
+        # Alerts dropped for having no polygon; surfaced on the Sources page.
+        self.unmapped = 0
 
     def fetch_alerts(self, limit: int = 20) -> list[IncidentReport]:
-        """
-        Fetch current NWS severe weather alerts.
-        Returns IncidentReport list filtered to disaster-relevant alerts only.
-        """
-        # feedparser.parse(url) hands the URL to urllib internally, which
-        # has no timeout by default and can hang indefinitely on a stalled
-        # connection. Fetch the bytes ourselves with an explicit timeout,
-        # then hand feedparser the content instead of the URL.
+        """Severe and extreme alerts that carry a polygon. [] on failure."""
         try:
-            resp = requests.get(self.FEED_URL, timeout=HTTP_FETCH_TIMEOUT_SECONDS)
-            resp.raise_for_status()
-        except requests.RequestException as e:
-            logger.error(f"NWS feed fetch failed: {e}")
+            return self.fetch(limit)
+        except (requests.RequestException, ValueError) as e:
+            logger.error(f"NWS fetch failed: {e}")
             return []
 
-        try:
-            feed = feedparser.parse(resp.content)
-        except Exception as e:
-            logger.error(f"NWS feed parse failed: {e}")
-            return []
+    def fetch(self, limit: int = 150) -> list[IncidentReport]:
+        """As fetch_alerts, but raises so the live feed can report the outage."""
+        resp = requests.get(
+            self.URL,
+            params={"status": "actual", "message_type": "alert,update", "severity": "Extreme,Severe"},
+            headers={"User-Agent": HTTP_USER_AGENT, "Accept": "application/geo+json"},
+            timeout=HTTP_FETCH_TIMEOUT_SECONDS,
+        )
+        resp.raise_for_status()
+        incidents, self.unmapped = [], 0
+        for feature in resp.json().get("features", []):
+            incident = self._feature_to_incident(feature)
+            if incident is None:
+                continue
+            if not incident.has_coordinates():
+                self.unmapped += 1
+                continue
+            incidents.append(incident)
+        incidents.sort(key=lambda i: i.severity != "critical")
+        logger.info(f"NWS: {len(incidents)} mapped alerts, {self.unmapped} without a polygon")
+        return incidents[:limit]
 
-        incidents = []
-        for entry in feed.entries[:limit]:
-            incident = self._entry_to_incident(entry)
-            if incident:
-                incidents.append(incident)
-
-        logger.info(f"NWS: {len(incidents)} disaster-relevant alerts parsed")
-        return incidents
-
-    def _entry_to_incident(self, entry) -> IncidentReport | None:
-        """Parse a single RSS entry -> IncidentReport."""
-        title = getattr(entry, "title", "").lower()
-
-        disaster_type = DisasterType.UNKNOWN
-        for alert_phrase, d_type in NWS_TYPE_MAP.items():
-            if alert_phrase in title:
-                disaster_type = d_type
-                break
-
-        if disaster_type == DisasterType.UNKNOWN:
+    def _feature_to_incident(self, feature: dict) -> IncidentReport | None:
+        """Map one alert feature -> IncidentReport, or None if not disaster-relevant."""
+        p = feature.get("properties") or {}
+        event = (p.get("event") or "").lower()
+        disaster_type = next((t for phrase, t in NWS_TYPE_MAP if phrase in event), None)
+        if disaster_type is None or not p.get("id"):
             return None
 
-        severity = Severity.LOW
-        for keyword, sev in NWS_SEVERITY_MAP.items():
-            if keyword in title:
-                severity = sev
-                break
+        # A watch means "possible"; a warning means "happening or imminent".
+        if p.get("severity") == "Extreme":
+            severity = Severity.CRITICAL
+        elif "watch" in event:
+            severity = Severity.MEDIUM
+        else:
+            severity = Severity.HIGH
 
-        location_match = re.search(r"for (.+?) by", title, re.IGNORECASE)
-        location = location_match.group(1) if location_match else "USA"
+        lat = lon = None
+        area = feature.get("geometry")
+        if area:
+            from shapely.geometry import shape
 
-        try:
-            pub = parsedate_to_datetime(entry.published)
-        except Exception:
-            pub = datetime.now(timezone.utc)
-
-        # Stable, reproducible ID: Python's built-in hash() is randomized
-        # per-process (PYTHONHASHSEED) for strings, which broke dedup and
-        # ID reproducibility across restarts. Use a fixed hash instead.
-        stable_id = hashlib.sha1(entry.link.encode("utf-8")).hexdigest()[:10]
+            c = shape(area).representative_point()
+            lat, lon = round(c.y, 4), round(c.x, 4)
 
         incident = IncidentReport(
-            id=f"nws-{stable_id}",
-            title=getattr(entry, "title", "NWS Alert"),
+            # Hash of the agency's own identifier: stable across restarts.
+            id="nws-" + hashlib.sha1(p["id"].encode("utf-8")).hexdigest()[:10],
+            title=f"{p['event']}: {(p.get('areaDesc') or 'United States').split(';')[0].strip()}",
             source="nws",
-            location=location,
+            location=p.get("areaDesc") or "United States",
+            lat=lat,
+            lon=lon,
             disaster_type=disaster_type,
             severity=severity,
-            timestamp=pub,
-            raw_text=getattr(entry, "summary", ""),
+            timestamp=_parse_time(p.get("onset") or p.get("effective") or p.get("sent")),
+            raw_text="\n\n".join(filter(None, [p.get("headline"), p.get("description"), p.get("instruction")])),
+            country_code="US",
+            expires=_parse_time(p.get("ends") or p.get("expires")),
+            official_area_geojson=area,
         )
         incident.apply_source_reliability()
         return incident
+
+
+def _parse_time(value: str | None) -> datetime:
+    try:
+        return datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return datetime.now(timezone.utc)

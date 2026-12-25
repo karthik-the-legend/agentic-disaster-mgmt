@@ -1,10 +1,11 @@
 import asyncio
 import logging
 import time
-from typing import AsyncIterator
+from typing import AsyncIterator, Awaitable, Callable, Optional
 
 from tools.weather_fetcher import WeatherFetcher
-from tools.zone_mapper import zone_from_incident, estimate_population_in_zone
+from tools.places import population_in_zone
+from tools.zone_mapper import zone_from_incident
 from tools.resource_finder import find_nearest_resources
 from tools.map_generator import generate_incident_map
 from tools.severity_engine import reconcile_severity
@@ -12,7 +13,7 @@ from tools.human_review import evaluate_review_requirement
 from tools.claim_validator import validate_summary_claims
 from tools.alert_safety_gate import evaluate_broadcast_readiness
 
-from config.constants import score_to_confidence_level, ConfidenceLevel, LOCATION_SOURCE_CONFIDENCE
+from config.constants import DisasterType, score_to_confidence_level, ConfidenceLevel, LOCATION_SOURCE_CONFIDENCE
 from config.schemas import (
     IncidentReport,
     AlertPackage,
@@ -31,6 +32,13 @@ from tools.geocoder import enrich_incident_coordinates
 from config.plugin_registry import get_plugin
 
 logger = logging.getLogger(__name__)
+
+# Called as (step, state, detail); state is "running" | "done" | "degraded".
+ProgressCallback = Callable[[str, str, str], Awaitable[None]]
+
+
+async def _ignore_progress(step: str, state: str, detail: str = "") -> None:
+    pass
 
 
 class CoordinatorAgent(BaseAgent):
@@ -76,11 +84,18 @@ class CoordinatorAgent(BaseAgent):
         pkg = asyncio.run(self.process_incident(incident))
         return pkg.dict() if pkg else {}
 
-    async def process_incident(self, incident: IncidentReport) -> AlertPackage | None:
+    async def process_incident(
+        self, incident: IncidentReport, on_progress: Optional[ProgressCallback] = None
+    ) -> AlertPackage | None:
         """
         Async pipeline — runs Summarizer and Classifier in parallel.
         Returns complete AlertPackage or None on total failure.
+
+        Network and geometry work runs in worker threads: this coroutine
+        shares its event loop with the web server, which used to freeze for
+        every connected client while an incident was being analysed.
         """
+        progress = on_progress or _ignore_progress
         start_time = time.time()
         self.log(
             "pipeline_start", {"incident_id": incident.id, "type": str(incident.disaster_type)}
@@ -89,8 +104,9 @@ class CoordinatorAgent(BaseAgent):
         pkg = AlertPackage(incident_id=incident.id, incident=incident)
 
         # Step 1: Enrich coordinates + resolve source reliability
+        await progress("locate", "running", "")
         try:
-            enrich_incident_coordinates(incident)
+            await asyncio.to_thread(enrich_incident_coordinates, incident)
         except Exception as e:
             self.log("geocode_failed", {"error": str(e)}, level="WARNING")
         if incident.source_reliability is None:
@@ -102,11 +118,18 @@ class CoordinatorAgent(BaseAgent):
         weather_context = "Not available"
         weather = None
         try:
-            weather = self.weather_fetcher.fetch_for_incident(incident)
+            weather = await asyncio.to_thread(self.weather_fetcher.fetch_for_incident, incident)
             if weather:
                 weather_context = weather.to_prompt_string()
+                pkg.weather = weather
         except Exception as e:
             self.log("weather_fetch_failed", {"error": str(e)}, level="WARNING")
+
+        await progress(
+            "locate",
+            "done" if incident.has_coordinates() else "degraded",
+            incident.location if incident.has_coordinates() else "Location could not be resolved",
+        )
 
         # Step 2: Load disaster plugin
         try:
@@ -121,6 +144,7 @@ class CoordinatorAgent(BaseAgent):
             self.log("plugin_load_failed", {"error": str(e)}, level="WARNING")
 
         # Step 3: PARALLEL — Summarize + Classify
+        await progress("understand", "running", "")
         t0 = time.time()
         try:
             summary_task = asyncio.create_task(self.summarizer.summarize_async(incident))
@@ -131,6 +155,12 @@ class CoordinatorAgent(BaseAgent):
                 summary_task, classify_task, return_exceptions=True
             )
             step_duration = round(time.time() - t0, 3)
+            # Both agents catch their own errors and return None, which used to
+            # be logged as a success in the execution trace.
+            if summary is None:
+                summary = RuntimeError("no usable output")
+            if classification is None:
+                classification = RuntimeError("no usable output")
             if isinstance(summary, Exception):
                 self.log("summarizer_failed", {"error": str(summary)}, level="ERROR")
                 pkg.agent_executions.append(self._exec_record(
@@ -158,13 +188,35 @@ class CoordinatorAgent(BaseAgent):
         pkg.summary = summary
         pkg.classification = classification
 
+        await progress(
+            "understand",
+            "done" if summary and classification else "degraded",
+            f"{str(getattr(classification.primary_type, 'value', classification.primary_type)).capitalize()}, {classification.confidence:.0%} confident"
+            if classification
+            else "AI unavailable, using source data only",
+        )
+
+        # Step 3a: a report whose hazard the keywords could not identify takes
+        # the classifier's answer, so the zone and plan below fit the hazard.
+        if (
+            incident.disaster_type == "unknown"
+            and classification
+            and not classification.needs_human_review
+            and classification.primary_type != "unknown"
+        ):
+            # The plain value: str() of the enum reads "DisasterType.FLOOD" and finds no plugin.
+            incident.disaster_type = DisasterType(classification.primary_type).value
+            incident.add_timeline_event("type_identified", f"Classifier: {incident.disaster_type}")
+            plugin = get_plugin(str(incident.disaster_type))
+            pkg.plugin_aftereffects = plugin.get_aftereffects()
+
         # Step 3b: Reconcile severity — an AI assessment may never silently
         # downgrade a severity derived from an authoritative source.
         try:
             pkg.severity_assessment = reconcile_severity(incident, summary)
             incident.add_timeline_event(
                 "severity_reconciled",
-                f"{pkg.severity_assessment.final_severity} ({pkg.severity_assessment.severity_source})",
+                f"{getattr(pkg.severity_assessment.final_severity, 'value', pkg.severity_assessment.final_severity)} ({pkg.severity_assessment.severity_source})",
             )
         except Exception as e:
             self.log("severity_reconcile_failed", {"error": str(e)}, level="WARNING")
@@ -176,6 +228,7 @@ class CoordinatorAgent(BaseAgent):
         # fire wind-adjusted ellipse logic that already existed in
         # tools/zone_mapper.py could never actually trigger in the live
         # pipeline; every fire incident silently got a plain circle.
+        await progress("map", "running", "")
         zone_geojson, zone_radius = {}, 10.0
         try:
             wind_speed = weather.wind_speed_kmh if weather else 0.0
@@ -187,41 +240,78 @@ class CoordinatorAgent(BaseAgent):
             pkg.affected_radius_km = zone_radius
 
             geo_params = plugin.get_geo_parameters() if plugin else {}
-            is_ellipse = geo_params.get("shape") == "ellipse" and wind_speed > 10
+            # Must match the condition in zone_from_incident: only fire zones
+            # are wind-adjusted, though the flood plugin also says "ellipse".
+            is_ellipse = (
+                geo_params.get("shape") == "ellipse"
+                and incident.disaster_type == "fire"
+                and wind_speed > 10
+            )
+            is_official = incident.official_area_geojson is not None
+            pkg.impact_zone_is_estimate = not is_official
             geo_confidence = LOCATION_SOURCE_CONFIDENCE.get(
                 incident.location_source, ConfidenceLevel.UNKNOWN
             )
             pkg.geospatial_provenance = GeospatialProvenance(
-                method="wind_adjusted_ellipse" if is_ellipse else "aeqd_circular_buffer",
+                method=(
+                    "official_alert_polygon"
+                    if is_official
+                    else "wind_adjusted_ellipse" if is_ellipse else "aeqd_circular_buffer"
+                ),
                 radius_km=zone_radius,
-                shape="ellipse" if is_ellipse else "circle",
-                is_official_boundary=False,
+                shape="polygon" if is_official else "ellipse" if is_ellipse else "circle",
+                is_official_boundary=is_official,
                 location_source=incident.location_source,
                 confidence=geo_confidence,
             )
         except Exception as e:
             self.log("zone_creation_failed", {"error": str(e)}, level="ERROR")
 
+        # Step 4b: Population estimate — always an approximation, never
+        # census-quality; ships with method/confidence/error-margin attached.
+        # Counted before planning so the plan is sized to this number and not
+        # to a population the model guesses.
+        try:
+            if zone_geojson:
+                counted = await asyncio.to_thread(population_in_zone, zone_geojson)
+                if counted:
+                    pkg.population_estimate = PopulationEstimate(
+                        estimated_population=round(counted["population"], -2),
+                        places_counted=counted["places"],
+                        largest_places=counted["largest"],
+                    )
+        except Exception as e:
+            self.log("population_estimate_failed", {"error": str(e)}, level="WARNING")
+
         # Step 5: Allocate resources (single LLM call — previously this ran
         # twice per incident, once without weather then again with it)
+        await progress("map", "done", f"{zone_radius:g} km radius")
+        await progress("plan", "running", "")
+        used_baseline = True
         t0 = time.time()
         try:
-            alloc_result = self.allocator.allocate(
+            alloc_result = await asyncio.to_thread(
+                self.allocator.allocate,
                 incident,
                 summary,
                 classification,
                 weather_context=weather_context,
                 plugin=plugin,
+                population=(
+                    pkg.population_estimate.estimated_population
+                    if pkg.population_estimate else None
+                ),
             )
             pkg.resources = alloc_result.get("resources", [])
             pkg.rag_citations = alloc_result.get("rag_citations", [])
             pkg.rag_confidence = alloc_result.get("rag_confidence", pkg.rag_confidence)
-            # Allocator may suggest a different affected_radius_km than the
-            # plugin's geo default; prefer the larger (more conservative) one.
-            alloc_radius = alloc_result.get("affected_radius_km", zone_radius)
-            pkg.affected_radius_km = max(zone_radius, alloc_radius)
+            # affected_radius_km stays the drawn zone's radius. The model's own
+            # guess used to override it, so the number shown did not match the
+            # area on the map.
+            used_baseline = bool(alloc_result.get("used_fallback", False))
             pkg.agent_executions.append(self._exec_record(
-                "allocator", self.allocator.model, round(time.time() - t0, 3), True
+                "allocator", self.allocator.model, round(time.time() - t0, 3), not used_baseline,
+                "LLM unavailable — used the planning baseline" if used_baseline else None,
             ))
         except Exception as e:
             self.log("allocator_failed", {"error": str(e)}, level="ERROR")
@@ -229,12 +319,19 @@ class CoordinatorAgent(BaseAgent):
                 "allocator", self.allocator.model, round(time.time() - t0, 3), False, str(e)
             ))
 
+        await progress(
+            "plan",
+            "degraded" if used_baseline else "done",
+            "Planning baseline used" if used_baseline else f"{len(pkg.resources)} resource types",
+        )
+
         # Step 6: Nearest resources — status is always UNKNOWN, never assumed
         # operational, since OSM data is not a live availability feed.
         nearby_resources = []
         try:
-            if incident.lat and incident.lon:
-                nearby_resources = find_nearest_resources(
+            if incident.has_coordinates():
+                nearby_resources = await asyncio.to_thread(
+                    find_nearest_resources,
                     incident.lat,
                     incident.lon,
                     radius_km=pkg.affected_radius_km + 20,
@@ -243,6 +340,7 @@ class CoordinatorAgent(BaseAgent):
                 )
                 for r in nearby_resources:
                     r.setdefault("operational_status", "UNKNOWN")
+                pkg.nearby_resources = nearby_resources
             self.log(
                 "resources_found", {"incident_id": incident.id, "resources": len(nearby_resources)}
             )
@@ -267,15 +365,6 @@ class CoordinatorAgent(BaseAgent):
         except Exception as e:
             self.log("vulnerability_assessment_failed", {"error": str(e)}, level="WARNING")
 
-        # Step 6b: Population estimate — always an approximation, never
-        # census-quality; ships with method/confidence/error-margin attached.
-        try:
-            if zone_geojson:
-                est = estimate_population_in_zone(zone_geojson)
-                pkg.population_estimate = PopulationEstimate(estimated_population=est)
-        except Exception as e:
-            self.log("population_estimate_failed", {"error": str(e)}, level="WARNING")
-
         # Step 6c: Claim validation — numeric claims (casualty/impact
         # figures) in the AI summary must be traceable to the source text
         # or the system's own labeled population estimate, never invented.
@@ -291,8 +380,8 @@ class CoordinatorAgent(BaseAgent):
 
         # Step 7: Generate Map
         try:
-            pkg.map_html = generate_incident_map(
-                incident, zone_geojson, nearby_resources, pkg.affected_radius_km
+            pkg.map_html = await asyncio.to_thread(
+                generate_incident_map, incident, zone_geojson, nearby_resources, pkg.affected_radius_km
             )
             self.log(
                 "map_generated", {"incident_id": incident.id, "map_size_chars": len(pkg.map_html)}
@@ -302,13 +391,14 @@ class CoordinatorAgent(BaseAgent):
 
         # Step 8: Generate alerts (always DRAFT — this pipeline never
         # auto-broadcasts; see AlertPackage.ai_disclaimer and Step 9c below)
+        await progress("draft", "running", "")
         effective_severity = (
             pkg.severity_assessment.final_severity if pkg.severity_assessment else None
         )
         t0 = time.time()
         try:
-            alerts = self.alert_gen.generate(
-                incident, summary, classification, pkg.resources,
+            alerts = await asyncio.to_thread(
+                self.alert_gen.generate, incident, summary, classification, pkg.resources,
                 effective_severity=effective_severity,
             )
             pkg.alert_sms = alerts.get("alert_sms", "")
@@ -323,15 +413,20 @@ class CoordinatorAgent(BaseAgent):
             pkg.agent_executions.append(self._exec_record(
                 "alert-generator", self.alert_gen.model, round(time.time() - t0, 3),
                 not used_fallback,
-                "LLM generation failed — emitted hardcoded fallback alerts" if used_fallback else None,
+                "LLM unavailable — used the standard template" if used_fallback else None,
             ))
         except Exception as e:
             self.log("alert_gen_failed", {"error": str(e)}, level="ERROR")
             fallback = self.alert_gen._fallback_alerts(incident, effective_severity=effective_severity)
             pkg.alert_sms = fallback["alert_sms"]
+            pkg.alert_social = fallback["alert_social"]
+            pkg.alert_official = fallback["alert_official"]
             pkg.agent_executions.append(self._exec_record(
                 "alert-generator", self.alert_gen.model, round(time.time() - t0, 3), False, str(e)
             ))
+
+        await progress("draft", "done" if pkg.agent_executions[-1].success else "degraded", "")
+        await progress("check", "running", "")
 
         # Step 9: Human review gate — deterministic, evaluated last so it can
         # see classification, severity reconciliation, and population impact.
@@ -389,11 +484,16 @@ class CoordinatorAgent(BaseAgent):
         # Step 10: Store enriched incident in ChromaDB
         try:
             incident.processed = True
-            self.store.add_incident(incident)
+            await asyncio.to_thread(self.store.add_incident, incident)
         except Exception as e:
             self.log("store_failed", {"error": str(e)}, level="WARNING")
 
         pkg.pipeline_duration_seconds = round(time.time() - start_time, 2)
+        await progress(
+            "check",
+            "done",
+            f"{len(pkg.review_reasons)} points for review" if pkg.review_reasons else "No flags raised",
+        )
         self.log(
             "pipeline_complete",
             {

@@ -46,7 +46,18 @@ def create_buffer_zone(
     circle_aeqd = point_aeqd.buffer(radius_km * 1000)  # km -> metres
     circle_wgs84 = transform(project_to_wgs84, circle_aeqd)
 
-    return mapping(circle_wgs84)  # Returns GeoJSON dict
+    return mapping(unwrap_longitude(circle_wgs84, lon))  # Returns GeoJSON dict
+
+
+def unwrap_longitude(geometry, centre_lon: float):
+    """
+    Keep a shape that crosses the antimeridian in one piece by letting its
+    longitudes run past 180. Otherwise a small zone near Fiji becomes a band
+    around the whole planet, on the map and in the population count.
+    """
+    return transform(
+        lambda x, y: ([v - 360 * round((v - centre_lon) / 360) for v in x], y), geometry
+    )
 
 
 # NOTE: disaster-type default radii live in each DisasterPlugin's

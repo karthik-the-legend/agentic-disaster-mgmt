@@ -5,6 +5,9 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      # Kept on the same volume so reviews and the activity log survive restarts.
+      - ADMS_DB_PATH=/app/data/chroma_db/adms.sqlite3
     volumes:
       - chroma_data:/app/data/chroma_db
     healthcheck:
@@ -15,7 +18,9 @@ services:
       retries: 3
     restart: unless-stopped
 
+  # The original Streamlit dashboard. The main app is served by `api`.
   dashboard:
+    profiles: ["streamlit"]
     build: .
     command: ["streamlit", "run", "ui/dashboard.py", "--server.port", "8501", "--server.address", "0.0.0.0"]
     ports:

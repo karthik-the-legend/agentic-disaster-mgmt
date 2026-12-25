@@ -53,6 +53,8 @@ def evaluate_review_requirement(
     if tier in (SourceTier.TIER3_NEWS, SourceTier.TIER4_UNVERIFIED):
         if severity_assessment is not None and severity_assessment.final_severity in HIGH_IMPACT_SEVERITIES:
             reasons.append("LOW_RELIABILITY_SOURCE_HIGH_SEVERITY")
+        elif tier == SourceTier.TIER4_UNVERIFIED:
+            reasons.append("UNVERIFIED_REPORT")
 
     if population_estimate is not None and population_estimate.estimated_population >= 50_000:
         reasons.append("HIGH_ESTIMATED_POPULATION_IMPACT")

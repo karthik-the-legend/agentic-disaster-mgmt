@@ -5,7 +5,7 @@ import logging
 import time
 
 from groq import Groq, AsyncGroq
-from groq import RateLimitError, APIError, APIConnectionError
+from groq import RateLimitError, APIError, APIConnectionError, AuthenticationError
 
 from config.constants import (
     GROQ_API_KEY,
@@ -59,8 +59,11 @@ class BaseAgent(ABC):
         self.max_tokens = max_tokens
         # Explicit timeout: no external LLM call should be able to hang
         # the pipeline indefinitely (see config.constants.LLM_TIMEOUT_SECONDS).
-        self.client = Groq(api_key=GROQ_API_KEY, timeout=LLM_TIMEOUT_SECONDS)
-        self.async_client = AsyncGroq(api_key=GROQ_API_KEY, timeout=LLM_TIMEOUT_SECONDS)
+        # The SDK raises on a missing key. A placeholder lets the app start
+        # without one: calls then fail fast and each agent uses its fallback.
+        key = GROQ_API_KEY or "not-configured"
+        self.client = Groq(api_key=key, timeout=LLM_TIMEOUT_SECONDS)
+        self.async_client = AsyncGroq(api_key=key, timeout=LLM_TIMEOUT_SECONDS)
         self.logger = _setup_logger(name)
         self._call_count = 0
 
@@ -113,6 +116,11 @@ class BaseAgent(ABC):
         }
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
+        if "gpt-oss" in self.model:
+            # Reasoning tokens count against max_tokens. Left at the default
+            # effort they can use all of it, and Groq then rejects the empty
+            # answer with json_validate_failed.
+            kwargs["reasoning_effort"] = "low"
 
         for attempt in range(MAX_RETRIES):
             try:
@@ -131,6 +139,9 @@ class BaseAgent(ABC):
                     },
                 )
                 return response.choices[0].message.content
+
+            except AuthenticationError:
+                raise  # retrying cannot fix a bad key
 
             except RateLimitError:
                 wait = RETRY_BASE_DELAY * (2**attempt)
@@ -166,6 +177,11 @@ class BaseAgent(ABC):
         }
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
+        if "gpt-oss" in self.model:
+            # Reasoning tokens count against max_tokens. Left at the default
+            # effort they can use all of it, and Groq then rejects the empty
+            # answer with json_validate_failed.
+            kwargs["reasoning_effort"] = "low"
 
         # Defense in depth on top of the client's own timeout: an
         # asyncio.gather(..., return_exceptions=True) caller (see

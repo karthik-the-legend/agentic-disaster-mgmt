@@ -1,6 +1,11 @@
 from abc import ABC, abstractmethod
 from config.constants import DisasterType
 
+# Starting quantities used only when no AI plan is available. These are
+# generic planning placeholders, not doctrine: the plan labels them as such.
+_BASELINE_BY_SEVERITY = {"low": 1, "medium": 2, "high": 5, "critical": 10}
+_BASELINE_FACTOR = {"food_water_packs": 20, "evacuation_buses": 2, "helicopters": 0.4, "heavy_machinery": 0.6}
+
 
 class DisasterPlugin(ABC):
     """
@@ -66,3 +71,22 @@ class DisasterPlugin(ABC):
         magnitude found in an earthquake report"). Default: no checks.
         """
         return []
+
+    def baseline_resources(self, severity: str) -> list[dict]:
+        """
+        Deterministic resource plan for when the LLM is unavailable: the four
+        most relevant resource types, scaled only by severity.
+        """
+        base = _BASELINE_BY_SEVERITY.get(str(severity), 2)
+        radius = float(self.get_geo_parameters().get("default_radius_km", 10.0))
+        return [
+            {
+                "resource_type": r,
+                "quantity": max(1, round(base * _BASELINE_FACTOR.get(r, 1))),
+                "priority": i + 1,
+                "deploy_radius_km": radius,
+                "reasoning": "Generic planning baseline scaled by severity only. No AI analysis was available.",
+                "origin": "baseline",
+            }
+            for i, r in enumerate(self.get_relevant_resources()[:4])
+        ]

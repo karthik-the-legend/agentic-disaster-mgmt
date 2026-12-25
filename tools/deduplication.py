@@ -47,6 +47,17 @@ _STOPWORDS = {
 }
 
 
+# These agencies give every event its own ID, so two different IDs from the
+# same one are two different events. Without this rule, neighbouring counties'
+# flood warnings (near-identical text) and aftershock sequences collapsed
+# into a single incident.
+_SELF_DEDUPLICATED_SOURCES = {"usgs", "nws", "gdacs", "eonet", "sachet"}
+
+
+def _distinct_by_source(a: IncidentReport, b: IncidentReport) -> bool:
+    return a.source == b.source and a.source in _SELF_DEDUPLICATED_SOURCES and a.id != b.id
+
+
 def _word_set(text: str) -> set[str]:
     words = {w.strip(".,!?:;\"'()").lower() for w in text.split()}
     return {w for w in words if w and w not in _STOPWORDS}
@@ -78,6 +89,9 @@ def are_likely_duplicates(
     proximity. Given those hold, either spatial proximity, an exact
     location-string match, or sufficient text overlap confirms the match.
     """
+    if _distinct_by_source(a, b):
+        return False
+
     type_a, type_b = str(a.disaster_type), str(b.disaster_type)
     if type_a != "unknown" and type_b != "unknown" and type_a != type_b:
         return False
@@ -166,7 +180,7 @@ def deduplicate(
             # Compare against every member already in the group (not just
             # `current`) so a short transitive chain (A~B, B~C) still
             # merges C in, even if A and C alone wouldn't have matched.
-            if any(
+            if not any(_distinct_by_source(member, other) for member in group) and any(
                 are_likely_duplicates(member, other, time_window_hours, distance_km, text_similarity_threshold)
                 for member in group
             ):

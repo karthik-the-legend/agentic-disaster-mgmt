@@ -7,6 +7,7 @@ from geopy.extra.rate_limiter import RateLimiter
 from geopy.exc import GeocoderTimedOut, GeocoderServiceError
 
 from config.constants import LocationSource
+from tools.places import lookup_place
 
 logger = logging.getLogger(__name__)
 
@@ -77,13 +78,19 @@ def geocode_with_source(location_str: str) -> tuple[Optional[tuple[float, float]
 
     loc_lower = location_str.lower().strip()
 
-    # 1. Check fallback table first (no API call) — coarse city-center only
+    # 1. Offline gazetteer — exact place names, town-centre precision
+    place = lookup_place(location_str)
+    if place:
+        return (place["lat"], place["lon"]), LocationSource.GEOCODED_FALLBACK
+
+    # 2. Substring match on a short table — coarse. After the gazetteer,
+    # because "Kyoto, Japan" would otherwise resolve to the centre of Japan.
     for key, coords in FALLBACK_COORDS.items():
         if key in loc_lower:
             logger.debug(f"Geocode from fallback: {location_str} -> {coords}")
             return coords, LocationSource.GEOCODED_FALLBACK
 
-    # 2. Live Nominatim lookup — more precise
+    # 3. Live Nominatim lookup — more precise
     try:
         result = _geocode_fn(location_str)
         if result:

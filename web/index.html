@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ADMS: live disaster picture</title>
+<meta name="description" content="Live disaster alerts for India and the world, with reviewed AI drafts for response teams.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16211f" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/web/manifest.webmanifest">
+<link rel="icon" href="/web/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/web/icons/icon-192.png">
+<link rel="preload" href="/web/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/web/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="/web/css/app.css">
+<script>
+  // Before first paint, so a saved theme does not flash.
+  const t = localStorage.getItem("adms.theme");
+  if (t) document.documentElement.dataset.theme = t;
+</script>
+</head>
+<body data-tab="live">
+<a class="skip" href="#panel">Skip to incident list</a>
+<header class="bar">
+  <a class="brand" href="/" aria-label="ADMS home"><img src="/web/icons/icon.svg" alt="" width="28" height="28"><b>ADMS</b></a>
+  <nav class="tabs" aria-label="Sections">
+    <button data-go="map" class="only-small">Map</button>
+    <button data-go="live">Live</button>
+    <button data-go="review">Review<span class="count" id="review-count" hidden></span></button>
+    <button data-go="watch">Watch</button>
+    <button data-go="system">System</button>
+  </nav>
+  <p class="freshness" id="freshness" role="status"></p>
+  <button class="icon-btn" id="theme" aria-label="Switch between light and dark"></button>
+  <button class="btn primary" id="report">Report incident</button>
+</header>
+<p class="offline" id="offline" role="alert" hidden></p>
+<main>
+  <section class="panel" id="panel" tabindex="-1" aria-label="Incidents"></section>
+  <section class="map-wrap" aria-label="Map">
+    <div id="map"></div>
+    <p class="map-note" id="map-note" hidden></p>
+    <ul class="legend" id="legend" aria-label="Severity colours"></ul>
+  </section>
+  <aside class="detail" id="detail" aria-label="Incident detail" tabindex="-1" hidden></aside>
+</main>
+<dialog id="report-dialog" aria-labelledby="report-title"></dialog>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<noscript>ADMS needs JavaScript to show the live map.</noscript>
+<script type="module" src="/web/js/app.js"></script>
+</body>
+</html>

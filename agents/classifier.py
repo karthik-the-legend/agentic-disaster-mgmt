@@ -5,11 +5,14 @@ from agents.base import BaseAgent
 
 logger = logging.getLogger(__name__)
 
+_TYPES = " | ".join(t.value for t in DisasterType)
+
 SYSTEM_PROMPT = """You are a disaster classification expert.
 Classify the incident into the correct disaster type.
 
 DISASTER TYPES (use exact values):
-flood | earthquake | fire | cyclone | tsunami | landslide | unknown
+@TYPES@
+"storm" covers heavy rain, snow, wind, thunderstorm, hail and dense fog warnings.
 
 COMPOUND EVENTS: some incidents have a primary + secondary type.
 IMPORTANT: When a tsunami watch or warning is issued, primary MUST be "tsunami" even if caused by an earthquake.
@@ -30,7 +33,7 @@ Respond ONLY with valid JSON:
   "reasoning": "One sentence explaining your classification",
   "needs_human_review": false
 }
-If no secondary type: set "secondary_type" to null."""
+If no secondary type: set "secondary_type" to null.""".replace("@TYPES@", _TYPES)
 
 USER_TEMPLATE = """Classify this disaster incident:
 

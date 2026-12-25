@@ -63,6 +63,15 @@ class IncidentReport(BaseModel):
     has_source_conflict: bool = False
     location_source: LocationSource = LocationSource.UNRESOLVED
 
+    # ── Live-feed detail (V3) ────────────────────────────────
+    country_code: Optional[str] = None  # ISO 3166-1 alpha-2, where known
+    source_url: Optional[str] = None  # the issuing agency's own page
+    expires: Optional[datetime] = None
+    # Facts the source published as numbers (magnitude, depth_km, area_km2 ...)
+    metrics: dict[str, float] = Field(default_factory=dict)
+    # The area polygon drawn by the issuing agency, if it published one.
+    official_area_geojson: Optional[dict] = None
+
     model_config = {"use_enum_values": True}
 
     def has_coordinates(self) -> bool:
@@ -88,6 +97,9 @@ class SummaryResult(BaseModel):
     key_facts: list[str] = []
     immediate_risk: Severity
     affected_population_estimate: Optional[str] = None
+    location_refined: Optional[str] = None
+    casualties_mentioned: Optional[str] = None
+    immediate_action: Optional[str] = None
 
 
 class ClassificationResult(BaseModel):
@@ -104,20 +116,25 @@ class ResourceRecommendation(BaseModel):
     priority: int
     deploy_radius_km: float
     reasoning: str
+    # "ai" = LLM recommendation; "baseline" = fixed planning table used when
+    # the model is unavailable. The UI must never present one as the other.
+    origin: str = "ai"
 
 
 class PopulationEstimate(BaseModel):
     """
-    Estimated population within an impact zone. This is NEVER census-quality
-    data in the current implementation — always area x average-density
-    approximation — so confidence/error_margin must ship alongside the number.
+    Estimated population within an impact zone: the sum of the GeoNames
+    towns and cities whose centre falls inside it. Not census-quality, and it
+    misses scattered rural population, so confidence must ship alongside it.
     """
 
     estimated_population: int
-    method: str = "area_x_density_approximation"
+    method: str = "sum_of_places_in_zone"
     confidence: ConfidenceLevel = ConfidenceLevel.LOW
     error_margin_pct: float = 40.0
-    data_source: str = "Regional average density approximation (not census data)"
+    data_source: str = "GeoNames populated places (not census data; excludes scattered rural population)"
+    places_counted: int = 0
+    largest_places: list[dict] = []
 
 
 class SeverityAssessment(BaseModel):
@@ -251,6 +268,8 @@ class AlertPackage(BaseModel):
     impact_zone_is_estimate: bool = True
     geospatial_provenance: Optional[GeospatialProvenance] = None
     map_html: Optional[str] = None
+    nearby_resources: list[dict] = []
+    weather: Optional["WeatherContext"] = None
     pipeline_start: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     pipeline_duration_seconds: Optional[float] = None
     ai_disclaimer: str = (
@@ -286,6 +305,10 @@ class AlertPackage(BaseModel):
     # has explicitly verified the incident (incident.human_verified).
     broadcast_ready: bool = False
     broadcast_blockers: list[str] = []
+
+    # ── Review outcome (V3) ───────────────────────────────────
+    review: Optional[HumanReviewRecord] = None
+    translations: dict[str, dict[str, str]] = {}
 
 
 # ── NEW MODELS ADDED DAY 6 ────────────────────────────────
@@ -374,3 +397,7 @@ class WeatherContext(BaseModel):
     def is_stale(self, max_age_minutes: int = 30) -> bool:
         age = (datetime.now(timezone.utc) - self.fetched_at).total_seconds() / 60
         return age > max_age_minutes
+
+
+# AlertPackage.weather refers to a class defined below it.
+AlertPackage.model_rebuild()

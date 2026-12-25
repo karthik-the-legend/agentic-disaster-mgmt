@@ -1,4 +1,6 @@
 import logging
+import math
+
 import geopandas as gpd
 from shapely.geometry import Point, mapping
 from shapely.ops import transform as shapely_transform
@@ -12,7 +14,7 @@ from config.plugin_registry import get_plugin
 # the geo_utils copy while everything else used this one; they could
 # silently drift apart). Consolidated into geo_utils.py since it has no
 # project-internal dependencies of its own.
-from tools.geo_utils import create_buffer_zone  # noqa: F401 (re-exported for callers of this module)
+from tools.geo_utils import create_buffer_zone, unwrap_longitude
 
 
 logger = logging.getLogger(__name__)
@@ -42,16 +44,20 @@ def create_wind_ellipse(
 
     point_aeqd = shapely_transform(to_aeqd, Point(lon, lat))
 
-    from shapely.affinity import scale, rotate
+    from shapely.affinity import rotate, scale, translate
 
     base_circle = point_aeqd.buffer(radius_km * 1000)
     ellipse = scale(base_circle, xfact=1.0, yfact=stretch)
+    # Shift downwind so the upwind edge stays one radius from the ignition
+    # point: fire runs with the wind, not equally into it.
+    ellipse = translate(ellipse, yoff=(stretch - 1.0) * radius_km * 1000)
 
-    fire_direction = (wind_direction_deg + 180) % 360
-    ellipse_rotated = rotate(ellipse, angle=fire_direction, origin=point_aeqd)
+    # Bearings run clockwise from north; shapely rotates anticlockwise.
+    downwind_bearing = (wind_direction_deg + 180) % 360
+    ellipse_rotated = rotate(ellipse, angle=-downwind_bearing, origin=point_aeqd)
 
     ellipse_wgs84 = shapely_transform(to_wgs84, ellipse_rotated)
-    return mapping(ellipse_wgs84)
+    return mapping(unwrap_longitude(ellipse_wgs84, lon))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -74,6 +80,11 @@ def zone_from_incident(
         logger.warning(f"No coordinates for incident {incident.id} — cannot create zone")
         return {}, 10.0
 
+    # The issuing agency's own polygon always beats anything estimated here.
+    if incident.official_area_geojson:
+        area = _area_km2(incident.official_area_geojson)
+        return incident.official_area_geojson, round(max(1.0, math.sqrt(area / math.pi)), 1)
+
     plugin = get_plugin(str(incident.disaster_type))
     geo_params = plugin.get_geo_parameters()
     shape = geo_params.get("shape", "circle")
@@ -84,9 +95,12 @@ def zone_from_incident(
         incident.disaster_type == DisasterType.EARTHQUAKE
         or str(incident.disaster_type) == "earthquake"
     ):
-        mag = _extract_magnitude(incident.raw_text)
+        mag = incident.metrics.get("magnitude") or _extract_magnitude(incident.raw_text)
         if mag:
-            radius_km = max(15.0, mag * 15.0)
+            radius_km = earthquake_radius_km(mag, incident.metrics.get("depth_km", 10.0))
+    elif incident.metrics.get("area_km2"):
+        # The source gave an area but no outline: draw a circle of that area.
+        radius_km = round(max(1.0, math.sqrt(incident.metrics["area_km2"] / math.pi)), 1)
 
     # Fire with wind data: use ellipse
     if (
@@ -102,6 +116,29 @@ def zone_from_incident(
         f"Zone created: {incident.id} | {incident.disaster_type} | r={radius_km:.1f}km | shape={shape}"
     )
     return zone_geojson, radius_km
+
+
+def earthquake_radius_km(magnitude: float, depth_km: float = 10.0) -> float:
+    """
+    Rough radius of potentially damaging shaking: 10^(0.5M - 1.5) km from the
+    hypocentre, projected to the surface. About 32 km at M6 and 100 km at M7.
+
+    Energy grows exponentially with magnitude, so the old linear rule
+    (15 km x M) gave a harmless M4.5 a 68 km zone and an M8 only 120 km. It
+    also ignored depth: an M5 at 500 km down damages nothing at the surface.
+    This is a planning heuristic, not a ShakeMap.
+    """
+    reach = 10 ** (0.5 * magnitude - 1.5)
+    # The first ~10 km of depth is already implied by the fit.
+    excess = max(0.0, depth_km - 10.0)
+    return round(max(5.0, math.sqrt(max(0.0, reach**2 - excess**2))), 1)
+
+
+def _area_km2(geojson: dict) -> float:
+    from shapely.geometry import shape
+
+    geod = pyproj.Geod(ellps="WGS84")
+    return abs(geod.geometry_area_perimeter(shape(geojson))[0]) / 1e6
 
 
 def _extract_magnitude(text: str) -> float | None:
@@ -128,13 +165,13 @@ def estimate_population_in_zone(
     """
     Estimate population within an impact zone using GeoPandas spatial join.
 
-    For offline/testing use the simplified formula (area x density).
-    For production: download Natural Earth population density raster.
+    Sums the towns and cities (GeoNames) whose centre lies in the zone.
+    Scattered rural population is not counted, so read it as a lower bound.
 
     Args:
         zone_geojson: GeoJSON polygon from create_buffer_zone()
         population_gdf: Optional GeoDataFrame with population data.
-                        If None, uses India average density (400/km2).
+                        If None, uses the GeoNames gazetteer.
 
     Returns:
         Estimated number of people in the zone (rounded to nearest 100).
@@ -148,12 +185,10 @@ def estimate_population_in_zone(
         within = gpd.sjoin(population_gdf, zone_gdf, predicate="within")
         return int(within["population"].sum())
 
-    # Fallback: area-based estimate
-    area_deg2 = zone_shape.area
-    area_km2 = area_deg2 * (111.32**2)
-    india_avg_density = 400
-    estimated = int(area_km2 * india_avg_density)
-    return round(estimated, -2)
+    from tools.places import population_in_zone
+
+    counted = population_in_zone(zone_geojson)
+    return round(counted["population"], -2) if counted else 0
 
 
 # ─────────────────────────────────────────────────────────────────────────────

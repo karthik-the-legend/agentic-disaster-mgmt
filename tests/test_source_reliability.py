@@ -1,3 +1,5 @@
+import hashlib
+
 from config.constants import SourceTier, get_source_reliability
 from tools.nws_fetcher import NWSFetcher
 
@@ -25,18 +27,16 @@ class TestNWSStableId:
     def test_incident_id_is_stable_across_hash_seeds(self):
         """
         Regression test: id previously used Python's built-in hash(), which
-        is randomized per-process (PYTHONHASHSEED) for strings. The same
-        entry link must always produce the same incident id.
+        is randomized per-process (PYTHONHASHSEED) for strings. The expected
+        value is hardcoded because two calls in one process would agree even
+        with the broken version.
         """
-
-        class FakeEntry:
-            title = "Flood Warning issued for Test County by NWS"
-            link = "https://alerts.weather.gov/cap/test123"
-            published = "Mon, 01 Jan 2024 12:00:00 GMT"
-            summary = "Test alert"
-
-        fetcher = NWSFetcher()
-        inc1 = fetcher._entry_to_incident(FakeEntry())
-        inc2 = fetcher._entry_to_incident(FakeEntry())
-        assert inc1.id == inc2.id
-        assert inc1.id.startswith("nws-")
+        feature = {
+            "geometry": None,
+            "properties": {
+                "id": "urn:oid:test123", "event": "Flood Warning", "areaDesc": "Test County",
+                "severity": "Severe", "sent": "2024-01-01T12:00:00+00:00",
+            },
+        }
+        incident = NWSFetcher()._feature_to_incident(feature)
+        assert incident.id == "nws-" + hashlib.sha1(b"urn:oid:test123").hexdigest()[:10]

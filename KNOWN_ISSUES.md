@@ -1,5 +1,40 @@
 # Known Issues & Limitations
-*Last updated: V2 Phase 8 (API security, secret handling, Docker)*
+*Last updated: v3 (live feed and web app)*
+
+## v3: current state
+
+The sections below are the project's history. Where they disagree, this is
+what is true now.
+
+### Fixed in v3
+- The NWS feed address had been shut down, so USGS was the only live source.
+  There are now five, all without keys.
+- Drafts gave India's 1078 helpline for incidents in every country, labelled UTC
+  times as IST, and said resources were "deployed" when nothing had been.
+- Population used India's average density everywhere, including the sea. It now
+  adds up the GeoNames towns inside the zone.
+- Wind-driven fire zones pointed the wrong way.
+- USGS's tsunami flag turned earthquakes into tsunamis. The flag only means
+  "check for a bulletin".
+- Unknown hazards were treated as floods.
+- An incident could be cited as its own precedent.
+- Reviews and incidents were lost on restart. They are now in SQLite, along with
+  an activity log.
+- Analysing an incident blocked every other request.
+
+### Current limits
+- **Coverage:** NWS alerts without a mapped area are left out. The System tab
+  shows how many. GDACS sometimes times out; its last data is kept.
+- **Population** counts towns only, not scattered rural homes.
+- **Hospitals and NDRF bases** are India only, and their status is not known.
+- **Notifications** arrive only while the app is open. There is no push server.
+- **One server process:** the rate limiter and running analyses are in memory.
+- **Names, not logins:** reviewers type their name. `ADMS_API_KEY` is one shared
+  key. Add real accounts before official use.
+- **Borders** come from OpenStreetMap, which draws Jammu and Kashmir's as
+  disputed. Check the legal position before publishing the map in India.
+- **Translations** are by AI. Have a fluent speaker check them.
+- **Docker image** was changed (torch removed) but has not been rebuilt.
 
 ## What this system is — and isn't
 ADMS is **human-in-the-loop disaster decision support**, not an autonomous
@@ -7,7 +42,7 @@ emergency command system. It never auto-broadcasts an alert, never treats an
 AI estimate as a confirmed fact, and never lets an AI assessment silently
 override a severity derived from an authoritative source (USGS, NWS). Every
 AI-generated output (summary, resource plan, alert draft) requires human /
-official verification before use. See `README.md` → "V2 safety model" for
+official verification before use. See `README.md` → "Safety model" for
 the mechanics.
 
 ## V2 Phase 1 — implemented

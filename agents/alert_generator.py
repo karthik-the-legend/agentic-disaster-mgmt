@@ -1,5 +1,6 @@
 import logging
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timedelta, timezone
 from config.constants import GROQ_MODEL_FAST as MODEL_FAST
 from config.schemas import IncidentReport, SummaryResult, ClassificationResult
 from agents.base import BaseAgent
@@ -9,29 +10,82 @@ logger = logging.getLogger(__name__)
 SMS_LIMIT = 160
 SOCIAL_LIMIT = 280
 HELPLINE = "1078"  # India NDMA helpline
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+_LEVELS = "low|medium|high|critical"
+
+
+def _correct_severity(text: str, level: str) -> str:
+    """
+    Models sometimes swap in a level from the source's wording ("danger level
+    high"). Put back the reconciled one wherever a draft states the severity:
+    as a capitalised label, "X severity" or "severity: X".
+    """
+    def swap(m: re.Match) -> str:
+        word = m.group(1)
+        return m.group(0).replace(word, level.upper() if word.isupper() else
+                                  level.capitalize() if word[0].isupper() else level)
+
+    text = re.sub(rf"\b({_LEVELS.upper()})\b", swap, text)
+    text = re.sub(rf"(?i)\b({_LEVELS})(?= severity\b)", swap, text)
+    return re.sub(rf"(?i)\bseverity(?: level)?(?: is|:) ({_LEVELS})\b", swap, text)
+
+
+def _timing(incident: IncidentReport, in_india: bool) -> str:
+    """When the event itself applies. Warnings are often issued days ahead."""
+    zone, label = (IST, "IST") if in_india else (timezone.utc, "UTC")
+
+    def aware(moment: datetime) -> datetime:
+        return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+    def show(moment: datetime) -> str:
+        moment = aware(moment)
+        return f"{moment.astimezone(zone):%d %b %Y, %H:%M} {label}"
+
+    ahead = aware(incident.timestamp) > datetime.now(timezone.utc)
+    text = f"{'STARTS IN THE FUTURE, on' if ahead else 'Started'} {show(incident.timestamp)}"
+    return text + (f". In force until {show(incident.expires)}" if incident.expires else "")
+
+
+def _is_in_india(incident: IncidentReport) -> bool:
+    if incident.country_code:
+        return incident.country_code == "IN"
+    if incident.has_coordinates():
+        from tools.places import country_at
+
+        return country_at(incident.lat, incident.lon) == "IN"
+    return "india" in incident.location.lower()
 
 SYSTEM_PROMPT = """You are an emergency communications officer.
 Generate THREE alert formats for the same incident.
 
 FORMAT RULES — CRITICAL:
-1. SMS: MAXIMUM 160 characters total (including spaces). Must include: disaster type, location, severity, ONE action, helpline "1078"
+1. SMS: MAXIMUM 160 characters total (including spaces). Must include: disaster type, location, severity, ONE action, and the contact line given in the incident details. Never write any other phone number
 2. SOCIAL: MAXIMUM 280 characters. More descriptive than SMS. Include #DisasterAlert hashtag.
-3. OFFICIAL: 400-600 words. NDMA format. Sections: Overview | Affected Areas | Current Status | Resources Deployed | Next Update Time
+3. OFFICIAL: 250-400 words. NDMA format. Sections: Overview | Affected Areas | Current Status | Recommended Resources (not yet deployed) | Next Update Time
+
+4. These are drafts for an official to review. Resources are RECOMMENDED, not deployed: never say help has been sent, deployed or is on the way.
+5. Use only facts in the incident details. Do not invent casualty figures, place names, road names or shelters. If something is not given, such as casualties or damage, write "not stated in the source". Never write that there are none, and never describe what an agency is doing. Never tell people to evacuate unless the incident details do.
+6. Take event times from "Timing". If it starts in the future, say when it starts and never describe it as happening now. "Report written" is only the time of writing.
+7. In the official report, set NEXT UPDATE to "To be set by the duty officer".
 
 Respond ONLY with JSON:
 {
-  "sms_alert": "FLOOD - Chennai HIGH 14:30 IST Evacuate low areas NOW Helpline:1078",
-  "social_alert": "FLOOD ALERT Chennai | High severity | Adyar river flooding critical zones. Evacuate low-lying areas immediately. NDRF deployed. Updates every 2hrs. #DisasterAlert #Chennai",
-  "official_report": "INCIDENT OVERVIEW: ...\\n\\nAFFECTED AREAS: ...\\n\\nCURRENT STATUS: ...\\n\\nRESOURCES DEPLOYED: ...\\n\\nNEXT UPDATE: [time+2hours] IST\\n\\nAI DISCLAIMER: These are AI-generated alerts. Verify with local authorities."
+  "sms_alert": "FLOOD - Chennai HIGH from 14:30 IST 12 Nov. Move to high ground now. Helpline 1078",
+  "social_alert": "FLOOD ALERT Chennai | High severity | Adyar river flooding critical zones. Leave low-lying areas now and follow official instructions. #DisasterAlert #Chennai",
+  "official_report": "INCIDENT OVERVIEW: ...\\n\\nAFFECTED AREAS: ...\\n\\nCURRENT STATUS: ...\\n\\nRECOMMENDED RESOURCES (NOT YET DEPLOYED): ...\\n\\nNEXT UPDATE: To be set by the duty officer\\n\\nAI DISCLAIMER: These are AI-generated alerts. Verify with local authorities."
 }"""
 
 USER_TEMPLATE = """INCIDENT DETAILS:
 Disaster: {disaster_type} | Severity: {severity}
 Location: {location}
-Time: {timestamp} IST
+Timing: {timing}
+Report written: {timestamp}
+Contact line: {contact}
 Summary: {summary}
-Immediate Action: Take immediate precautions and follow local authority guidance
-Resources Being Deployed: {resources_summary}
+Immediate Action: {action}
+Resources recommended, not yet deployed: {resources_summary}
 Needs Human Review: {needs_review}
 
 Generate emergency alerts for all 3 formats."""
@@ -86,6 +140,8 @@ class AlertGeneratorAgent(BaseAgent):
         resources_summary = self._format_resources(resources)
         severity_for_alert = effective_severity or incident.severity
 
+        in_india = _is_in_india(incident)
+
         prompt = USER_TEMPLATE.format(
             disaster_type=(
                 incident.disaster_type.upper()
@@ -98,7 +154,16 @@ class AlertGeneratorAgent(BaseAgent):
                 else severity_for_alert.value.upper()
             ),
             location=incident.location,
-            timestamp=datetime.now(timezone.utc).strftime("%H:%M"),
+            timing=_timing(incident, in_india),
+            # This used to print the UTC clock with an "IST" label.
+            timestamp=(
+                datetime.now(IST).strftime("%d %b %Y, %H:%M IST")
+                if in_india
+                else datetime.now(timezone.utc).strftime("%d %b %Y, %H:%M UTC")
+            ),
+            contact=f"Helpline {HELPLINE}" if in_india else "Follow local authorities (no phone number)",
+            action=(summary.immediate_action if summary else None)
+            or "Take precautions and follow local authority guidance",
             summary=summary.summary if summary else incident.title,
             resources_summary=resources_summary,
             needs_review=classification.needs_human_review if classification else "Unknown",
@@ -107,17 +172,23 @@ class AlertGeneratorAgent(BaseAgent):
         try:
             raw = self._call_llm(prompt, system_prompt=SYSTEM_PROMPT, json_mode=True)
             data = self._parse_json_response(raw)
+            if not data.get("sms_alert"):
+                raise ValueError("model returned no SMS text")
         except Exception as e:
             self.log("generate_failed", {"error": str(e)}, level="ERROR")
-            return self._fallback_alerts(incident, effective_severity=severity_for_alert)
+            return self._fallback_alerts(
+                incident, effective_severity=severity_for_alert, summary=summary, resources=resources
+            )
 
-        sms = self._enforce_limit(data.get("sms_alert", ""), SMS_LIMIT)
-        social = self._enforce_limit(data.get("social_alert", ""), SOCIAL_LIMIT)
-        report = data.get("official_report", "")
+        level = str(getattr(severity_for_alert, "value", severity_for_alert))
+        sms = self._enforce_limit(_correct_severity(data.get("sms_alert", ""), level), SMS_LIMIT)
+        social = self._enforce_limit(
+            _correct_severity(data.get("social_alert", ""), level), SOCIAL_LIMIT
+        )
+        report = _correct_severity(data.get("official_report", ""), level)
 
-        # If needs human review, prepend warning to official report
-        if classification and classification.needs_human_review:
-            report = f"HUMAN REVIEW REQUIRED (low AI confidence)\n\n{report}"
+        # Review flags are shown beside the draft, not written into it: they
+        # would otherwise still be in the text after a person approves it.
 
         self.log(
             "alerts_generated",
@@ -151,7 +222,9 @@ class AlertGeneratorAgent(BaseAgent):
         top3 = resources[:3]
         return ", ".join(f"{r.quantity} {r.resource_type.replace('_', ' ')}" for r in top3)
 
-    def _fallback_alerts(self, incident: IncidentReport, effective_severity=None) -> dict:
+    def _fallback_alerts(
+        self, incident: IncidentReport, effective_severity=None, summary=None, resources=None
+    ) -> dict:
         """Hardcoded fallback if LLM fails — pipeline must never produce nothing."""
         dtype = (
             incident.disaster_type
@@ -166,12 +239,24 @@ class AlertGeneratorAgent(BaseAgent):
         )
         sms = (
             f"ALERT: {dtype.upper()} {sev.upper()} "
-            f"{incident.location[:30]} Take precautions Helpline:{HELPLINE}"
+            f"{incident.location[:40]}. Take precautions and follow local authorities."
+            + (f" Helpline {HELPLINE}" if _is_in_india(incident) else "")
         )[:SMS_LIMIT]
+        now = datetime.now(IST) if _is_in_india(incident) else datetime.now(timezone.utc)
+        report = "\n\n".join([
+            f"INCIDENT OVERVIEW: {incident.title}. Severity: {sev.upper()}. Type: {dtype}.",
+            f"AFFECTED AREAS: {incident.location}",
+            f"TIMING: {_timing(incident, _is_in_india(incident))}",
+            f"CURRENT STATUS: {summary.summary if summary else incident.raw_text[:600]}",
+            f"RECOMMENDED RESOURCES (NOT YET DEPLOYED): {self._format_resources(resources or [])}",
+            f"PREPARED: {now:%d %b %Y, %H:%M} {'IST' if _is_in_india(incident) else 'UTC'}. "
+            "Follow local authority guidance.",
+            "This draft was filled in from a template. Verify with local authorities.",
+        ])
         return {
             "alert_sms": sms,
             "alert_social": sms + " #DisasterAlert",
-            "alert_official": f"ALERT: {incident.title}\nLocation: {incident.location}\nPlease follow local authority guidance.",
+            "alert_official": report,
             # Callers MUST be able to tell a real generation from this
             # canned degraded output. generate() catches its own LLM
             # errors and returns this, so without an explicit signal a

@@ -1,6 +1,10 @@
 import asyncio
 import logging
+import textwrap
+import mimetypes
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 import sys
 import os
@@ -18,11 +22,28 @@ enable_system_cert_store()
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from agents.coordinator import CoordinatorAgent
-from config.constants import ADMS_API_KEY, CORS_ALLOWED_ORIGINS, RATE_LIMIT_PER_MINUTE
-from config.schemas import IncidentReport
+from agents.translator import LANGUAGES, TranslatorAgent
+from config.constants import (
+    ADMS_API_KEY,
+    CORS_ALLOWED_ORIGINS,
+    FEED_ENABLED,
+    FEED_INTERVAL_SECONDS,
+    GROQ_API_KEY,
+    RATE_LIMIT_PER_MINUTE,
+)
+from config.schemas import AlertPackage, HumanReviewRecord, IncidentReport
+from tools.alert_safety_gate import evaluate_broadcast_readiness
+from tools.cap_export import build_cap
+from tools.database import Database, PackageCache
+from tools.geocoder import geocode_with_source
+from tools.live_feed import LiveFeed, sort_key
+from tools.places import country_at, nearest_place, population_in_zone
+from tools.weather_fetcher import WeatherFetcher
 from tools.incident_store import IncidentStore
 from tools.normalizer import normalize
 from tools.map_generator import generate_incident_map
@@ -36,18 +57,39 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+# Python reads these from the Windows registry, where they are often missing
+# or text/plain. Browsers refuse to run a module script served as plain text.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/javascript", ".mjs")
+mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+
 # ─── App Setup ────────────────────────────────────────────────────────────────
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    tasks = []
+    if FEED_ENABLED:
+        tasks.append(asyncio.create_task(feed.run_forever(FEED_INTERVAL_SECONDS, _announce_feed)))
+    # The facilities file takes seconds to parse; do it before the first click.
+    tasks.append(asyncio.create_task(asyncio.to_thread(find_nearest_resources, 20.6, 79.0, 1.0)))
+    tasks.append(asyncio.create_task(asyncio.to_thread(store.warm_up)))
+    yield
+    for t in tasks:
+        t.cancel()
+    logger.info(f"Shutting down — closing {len(manager.active)} active WS connections")
+    await manager.close_all()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Agentic Disaster Management System",
     description="Multi-agent AI for real-time disaster response",
-    version="1.0.0",
+    version="3.0.0",
 )
 
-if CORS_ALLOWED_ORIGINS == ["*"]:
-    logger.warning(
-        "CORS_ALLOWED_ORIGINS not set — allowing all origins. Fine for a "
-        "local/demo deployment; set CORS_ALLOWED_ORIGINS for anything else."
-    )
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ALLOWED_ORIGINS,
@@ -59,9 +101,22 @@ app.add_middleware(
 coordinator = CoordinatorAgent()
 store = IncidentStore()
 
-# In-memory cache: incident_id → AlertPackage dict
-# NOTE: In production, replace with Redis
-_package_cache: dict[str, dict] = {}
+db = Database()
+feed = LiveFeed(db)
+weather_fetcher = WeatherFetcher()
+translator = TranslatorAgent()
+
+# incident_id → AlertPackage dict, written through to SQLite
+_package_cache: dict[str, dict] = PackageCache(db)
+
+# incident_id → progress of the current or most recent analysis
+_runs: dict[str, dict] = {}
+# Reports typed by a person, kept here until their analysis is stored
+_pending: dict[str, IncidentReport] = {}
+# Each analysis makes four LLM calls; more than two at once trips the
+# provider's free-tier rate limit and degrades all of them.
+_run_slots = asyncio.Semaphore(2)
+_run_tasks: set[asyncio.Task] = set()
 
 # ─── Security (V2 Phase 8, all optional — see .env.example) ──────────────────
 _rate_limiter = RateLimiter(RATE_LIMIT_PER_MINUTE)
@@ -152,9 +207,25 @@ class IncidentSummary(BaseModel):
 
 
 class ReviewDecisionRequest(BaseModel):
-    reviewer: str
+    reviewer: str = Field(min_length=1, max_length=80)
     decision: str  # "approve" | "reject"
-    notes: str = ""
+    notes: str = Field(default="", max_length=2000)
+    # The reviewer's edits to the drafts, if any. Approval covers this text.
+    alert_sms: Optional[str] = Field(default=None, max_length=1000)
+    alert_social: Optional[str] = Field(default=None, max_length=2000)
+    alert_official: Optional[str] = Field(default=None, max_length=20000)
+
+
+class ReportRequest(BaseModel):
+    text: str = Field(min_length=10, max_length=5000)
+    location: str = Field(default="", max_length=200)
+    lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    lon: Optional[float] = Field(default=None, ge=-180, le=180)
+    reporter: str = Field(default="", max_length=80)
+
+
+class TranslateRequest(BaseModel):
+    language: str
 
 
 # ─── Helper ───────────────────────────────────────────────────────────────────
@@ -176,6 +247,8 @@ def _to_summary(incident: IncidentReport, pkg: dict) -> dict:
         "requires_human_review": pkg.get("requires_human_review", False),
         "review_reasons": pkg.get("review_reasons", []),
         "human_verified": incident.human_verified,
+        "final_severity": (pkg.get("severity_assessment") or {}).get("final_severity") or incident.severity,
+        "review_status": (pkg.get("review") or {}).get("status"),
         "broadcast_ready": pkg.get("broadcast_ready", False),
     }
 
@@ -183,11 +256,11 @@ def _to_summary(incident: IncidentReport, pkg: dict) -> dict:
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
 
-@app.get("/")
-async def root():
+@app.get("/api")
+async def api_info():
     return {
         "name": "ADMS API",
-        "version": "1.0.0",
+        "version": app.version,
         "incidents_cached": len(_package_cache),
         "docs": "/docs",
     }
@@ -202,8 +275,6 @@ async def health():
     make this endpoint slow or flaky for reasons unrelated to whether this
     process is actually up. `groq_configured` reports config presence only.
     """
-    from config.constants import GROQ_API_KEY
-
     return {
         "status": "ok",
         "agents_ready": True,
@@ -232,7 +303,7 @@ async def get_incidents(
         pkgs = [p for p in pkgs if p.get("incident", {}).get("disaster_type") == disaster_type]
 
     pkgs.sort(
-        key=lambda p: p.get("incident", {}).get("timestamp", ""),
+        key=lambda p: str(p.get("incident", {}).get("timestamp", "")),
         reverse=True,
     )
 
@@ -254,7 +325,7 @@ async def get_review_queue():
     pending = [
         p for p in _package_cache.values() if p.get("requires_human_review", False)
     ]
-    pending.sort(key=lambda p: p.get("incident", {}).get("timestamp", ""), reverse=True)
+    pending.sort(key=lambda p: str(p.get("incident", {}).get("timestamp", "")), reverse=True)
     return {
         "total_pending": len(pending),
         "incidents": [_to_summary(IncidentReport(**p["incident"]), p) for p in pending],
@@ -315,9 +386,6 @@ async def submit_review_decision(incident_id: str, req: ReviewDecisionRequest):
     integration in this codebase. It only unlocks the broadcast_ready
     flag being True, which downstream systems could someday act on.
     """
-    from tools.alert_safety_gate import evaluate_broadcast_readiness
-    from config.schemas import AlertPackage, HumanReviewRecord
-
     if req.decision not in ("approve", "reject"):
         raise HTTPException(status_code=400, detail="decision must be 'approve' or 'reject'")
 
@@ -331,7 +399,16 @@ async def submit_review_decision(incident_id: str, req: ReviewDecisionRequest):
         "human_review_decision",
         f"{req.decision.upper()} by {req.reviewer}" + (f": {req.notes}" if req.notes else ""),
     )
-    pkg["incident"] = incident.dict()
+    pkg["incident"] = incident.model_dump()
+    edited = []
+    for field in ("alert_sms", "alert_social", "alert_official"):
+        value = getattr(req, field)
+        if value is not None and value != pkg.get(field):
+            pkg[field] = value
+            edited.append(field.removeprefix("alert_"))
+    if edited:
+        # Translations were made from the old wording.
+        pkg["translations"] = {}
     # A human has now looked at it either way — the PENDING state is
     # resolved. Rejection still can't become broadcast_ready because
     # human_verified stays False in that case.
@@ -350,7 +427,14 @@ async def submit_review_decision(incident_id: str, req: ReviewDecisionRequest):
     broadcast_ready, blockers = evaluate_broadcast_readiness(alert_pkg, incident)
     pkg["broadcast_ready"] = broadcast_ready
     pkg["broadcast_blockers"] = blockers
+    pkg["review"] = record.model_dump()
     _package_cache[incident_id] = pkg
+    db.record(
+        req.reviewer,
+        "approved" if req.decision == "approve" else "rejected",
+        incident_id,
+        "; ".join(filter(None, [incident.title, req.notes, f"edited {', '.join(edited)}" if edited else ""])),
+    )
 
     await manager.broadcast(
         {
@@ -361,7 +445,7 @@ async def submit_review_decision(incident_id: str, req: ReviewDecisionRequest):
 
     return {
         "incident_id": incident_id,
-        "review": record.dict(),
+        "review": record.model_dump(),
         "broadcast_ready": broadcast_ready,
         "broadcast_blockers": blockers,
     }
@@ -406,7 +490,7 @@ async def process_incident(req: ProcessRequest):
             detail="Pipeline returned no result",
         )
 
-    pkg_dict = pkg.dict()
+    pkg_dict = pkg.model_dump()
     _package_cache[pkg.incident_id] = pkg_dict
 
     # Broadcast to all active WebSocket clients
@@ -457,7 +541,7 @@ async def ingest_poll(
 
     processed_summaries = []
     for pkg in packages:
-        pkg_dict = pkg.dict()
+        pkg_dict = pkg.model_dump()
         _package_cache[pkg.incident_id] = pkg_dict
         summary = _to_summary(pkg.incident, pkg_dict)
         processed_summaries.append(summary)
@@ -481,24 +565,287 @@ async def websocket_live(ws: WebSocket):
     await manager.connect(ws)
     try:
         while True:
-            await asyncio.sleep(25)
-            await ws.send_json(
-                {
-                    "type": "heartbeat",
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                    "cached_incidents": len(_package_cache),
-                }
-            )
-    except WebSocketDisconnect:
+            try:
+                # Nothing is expected from clients; receiving is how a closed
+                # connection is noticed straight away.
+                await asyncio.wait_for(ws.receive_text(), timeout=25)
+            except asyncio.TimeoutError:
+                await ws.send_json(
+                    {
+                        "type": "heartbeat",
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "cached_incidents": len(_package_cache),
+                    }
+                )
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
         manager.disconnect(ws)
 
 
-@app.on_event("shutdown")
-async def on_shutdown():
+# ─── Live feed + analysis runs (V3) ───────────────────────────────────────────
+PIPELINE_STEPS = ["locate", "understand", "map", "plan", "draft", "check"]
+
+
+async def _announce_feed(change: dict) -> None:
+    if change["added"]:
+        logger.info(f"Feed: {len(change['added'])} new, {len(change['removed'])} ended")
+    await manager.broadcast({"type": "feed_updated", "data": change})
+
+
+def _feed_item(incident: IncidentReport) -> dict:
+    pkg = _package_cache.get(incident.id)
+    final = ((pkg or {}).get("severity_assessment") or {}).get("final_severity")
+    return {
+        **incident.model_dump(
+            mode="json",
+            include={
+                "id", "title", "source", "sources", "location", "lat", "lon", "disaster_type",
+                "severity", "timestamp", "updated_timestamp", "expires", "country_code",
+                "source_url", "metrics", "status", "has_source_conflict", "human_verified",
+            },
+        ),
+        "severity": final or incident.severity,
+        "analysed": pkg is not None,
+        "needs_review": bool(pkg and pkg.get("requires_human_review")),
+        "review_status": ((pkg or {}).get("review") or {}).get("status"),
+        "running": _runs.get(incident.id, {}).get("state") == "running",
+    }
+
+
+def _find_incident(incident_id: str) -> IncidentReport:
+    """A live incident, or one only known from an earlier analysis."""
+    if incident_id in feed.incidents:
+        return feed.incidents[incident_id]
+    if incident_id in _pending:
+        return _pending[incident_id]
+    if incident_id in _package_cache:
+        return IncidentReport(**_package_cache[incident_id]["incident"])
+    raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+
+
+def _to_package(incident_id: str) -> AlertPackage:
+    pkg = _package_cache.get(incident_id)
+    if not pkg:
+        raise HTTPException(status_code=404, detail="This incident has not been analysed yet")
+    return AlertPackage(**pkg)
+
+
+@app.get("/feed")
+async def get_feed():
+    """Everything the map shows: live incidents plus manual reports."""
+    items = list(feed.incidents.values())
+    items += [
+        IncidentReport(**p["incident"])
+        for i, p in _package_cache.items()
+        if i.startswith("manual-") and i not in feed.incidents
+    ]
+    items += [i for k, i in _pending.items() if k not in _package_cache]
+    items.sort(key=sort_key, reverse=True)
+    return {
+        "updated_at": feed.updated_at.isoformat() if feed.updated_at else None,
+        "incidents": [_feed_item(i) for i in items],
+    }
+
+
+@app.get("/sources")
+async def get_sources():
+    return {
+        "updated_at": feed.updated_at.isoformat() if feed.updated_at else None,
+        "interval_s": FEED_INTERVAL_SECONDS,
+        "ai_configured": bool(GROQ_API_KEY),
+        "auth_required": ADMS_API_KEY is not None,
+        "languages": LANGUAGES,
+        "sources": list(feed.status.values()),
+    }
+
+
+@app.post("/feed/refresh", dependencies=[Depends(require_api_key), Depends(enforce_rate_limit)])
+async def refresh_feed():
+    change = await feed.refresh()
+    await _announce_feed(change)
+    return {"added": len(change["added"]), "removed": len(change["removed"])}
+
+
+@app.get("/incidents/{incident_id}/context")
+async def get_incident_context(incident_id: str):
     """
-    Graceful shutdown: close active WebSocket connections cleanly instead
-    of leaving clients hanging on a reset connection when the process
-    receives SIGTERM (e.g. a container orchestrator stopping this pod).
+    What is known about the place without any AI: area, population and
+    nearby facilities. Fast and free, so it loads on selection.
     """
-    logger.info(f"Shutting down — closing {len(manager.active)} active WS connections")
-    await manager.close_all()
+    incident = _find_incident(incident_id)
+    out = {"incident": incident.model_dump(mode="json"), "run": _runs.get(incident_id)}
+    if not incident.has_coordinates():
+        return out
+    lat, lon = incident.lat, incident.lon
+
+    def place_facts():
+        # Once analysed, use the area the agents used. Working it out again
+        # could give another size than the one the drafts were written for.
+        done = _package_cache.get(incident_id) or {}
+        zone, radius = done.get("impact_zone_geojson"), done.get("affected_radius_km")
+        if not zone or not radius:
+            zone, radius = zone_from_incident(incident)
+        return {
+            "zone": zone,
+            "radius_km": radius,
+            "zone_is_official": incident.official_area_geojson is not None,
+            "population": population_in_zone(zone),
+            "nearest_place": nearest_place(lat, lon),
+            "facilities": find_nearest_resources(lat, lon, radius_km=min(radius, 100) + 30),
+        }
+
+    try:
+        out.update(await asyncio.to_thread(place_facts))
+    except Exception as e:
+        logger.error(f"Context lookup failed for {incident_id}: {e!r}")
+    return out
+
+
+@app.get("/incidents/{incident_id}/weather")
+async def get_incident_weather(incident_id: str):
+    """Separate from /context, so a slow weather service never delays the rest."""
+    incident = _find_incident(incident_id)
+    weather = await asyncio.to_thread(weather_fetcher.fetch_for_incident, incident)
+    return {"weather": weather.model_dump(mode="json") if weather else None}
+
+
+async def _run_analysis(incident: IncidentReport) -> None:
+    run = _runs[incident.id]
+
+    async def publish():
+        await manager.broadcast({"type": "run", "data": run})
+
+    async def on_progress(step: str, state: str, detail: str = ""):
+        run["steps"][step] = {"state": state, "detail": detail}
+        await publish()
+
+    try:
+        async with _run_slots:
+            pkg = await coordinator.process_incident(incident, on_progress=on_progress)
+        if pkg is None:
+            raise RuntimeError("Pipeline returned no result")
+        _package_cache[incident.id] = pkg.model_dump()
+        _pending.pop(incident.id, None)
+        run["state"] = "done"
+        db.record("agents", "analysed", incident.id, incident.title)
+    except Exception as e:
+        # Never echo the raw exception to clients (see the map endpoint).
+        logger.exception(f"Analysis of {incident.id} failed: {e!r}")
+        run["state"] = "failed"
+    await publish()
+
+
+def _start_run(incident: IncidentReport) -> dict:
+    if _runs.get(incident.id, {}).get("state") == "running":
+        return _runs[incident.id]
+    _runs[incident.id] = {
+        "incident_id": incident.id,
+        "state": "running",
+        "steps": {s: {"state": "waiting", "detail": ""} for s in PIPELINE_STEPS},
+    }
+    # A copy: the pipeline edits the incident, and the feed's own copy must
+    # keep showing what the source said.
+    task = asyncio.create_task(_run_analysis(incident.model_copy(deep=True)))
+    _run_tasks.add(task)
+    task.add_done_callback(_run_tasks.discard)
+    return _runs[incident.id]
+
+
+@app.post(
+    "/incidents/{incident_id}/analyse",
+    status_code=202,
+    dependencies=[Depends(require_api_key), Depends(enforce_rate_limit)],
+)
+async def analyse_incident(incident_id: str):
+    """Start the agents. Progress arrives on /ws/live, or poll .../context."""
+    incident = _find_incident(incident_id)
+    # A new draft must be reviewed again, whatever happened to the last one.
+    incident = incident.model_copy(update={"human_verified": False})
+    return _start_run(incident)
+
+
+@app.post(
+    "/reports",
+    status_code=202,
+    dependencies=[Depends(require_api_key), Depends(enforce_rate_limit)],
+)
+async def submit_report(req: ReportRequest):
+    """A field report typed by a person: becomes an incident and is analysed."""
+    text = req.text.strip()
+    raw = {"text": text, "title": textwrap.shorten(text.split("\n")[0], 90, placeholder="…"), "lat": req.lat, "lon": req.lon}
+    if req.location.strip():
+        raw["location"] = req.location.strip()
+    incident = normalize(raw, "manual")
+    if not incident:
+        raise HTTPException(status_code=422, detail="Could not read that report")
+    if incident.has_coordinates():
+        incident.country_code = await asyncio.to_thread(country_at, incident.lat, incident.lon)
+        if not req.location.strip():
+            near = await asyncio.to_thread(nearest_place, incident.lat, incident.lon)
+            if near:
+                incident.location = f"{near['name']}, {near['country']}"
+    _pending[incident.id] = incident
+    db.record(req.reporter.strip() or "operator", "reported", incident.id, incident.title)
+    return _start_run(incident)
+
+
+@app.post(
+    "/incidents/{incident_id}/translate",
+    dependencies=[Depends(require_api_key), Depends(enforce_rate_limit)],
+)
+async def translate_alert(incident_id: str, req: TranslateRequest):
+    if req.language not in LANGUAGES:
+        raise HTTPException(status_code=400, detail="Unsupported language")
+    pkg = _to_package(incident_id)
+    try:
+        text = await asyncio.to_thread(
+            translator.translate, pkg.alert_sms, pkg.alert_social, req.language
+        )
+    except Exception as e:
+        logger.error(f"Translation failed for {incident_id}: {e!r}")
+        raise HTTPException(status_code=502, detail="Translation is unavailable right now")
+    stored = _package_cache[incident_id]
+    stored["translations"] = {**(stored.get("translations") or {}), req.language: text}
+    _package_cache[incident_id] = stored
+    return {"language": req.language, **text}
+
+
+@app.get("/incidents/{incident_id}/cap.xml")
+async def export_cap(incident_id: str):
+    xml = build_cap(_to_package(incident_id))
+    return Response(
+        xml,
+        media_type="application/cap+xml",
+        headers={"Content-Disposition": f'attachment; filename="adms-{incident_id}.cap.xml"'},
+    )
+
+
+@app.get("/audit")
+async def get_audit(limit: int = 100, incident_id: Optional[str] = None):
+    return {"entries": db.audit(min(max(limit, 1), 500), incident_id)}
+
+
+@app.get("/geocode")
+async def geocode_place(q: str):
+    coords, source = await asyncio.to_thread(geocode_with_source, q.strip()[:200])
+    if not coords:
+        raise HTTPException(status_code=404, detail="No place found with that name")
+    return {"lat": coords[0], "lon": coords[1], "precision": source}
+
+
+# ─── Web app ──────────────────────────────────────────────────────────────────
+@app.get("/", include_in_schema=False)
+async def web_app():
+    return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sw.js", include_in_schema=False)
+async def service_worker():
+    # Served from the root because a service worker only controls its own folder.
+    return FileResponse(
+        WEB_DIR / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"}
+    )
+
+
+app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
