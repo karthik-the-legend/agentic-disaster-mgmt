@@ -701,6 +701,9 @@ async def get_near(
     lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)
 ):
     """Warnings whose area covers this place, then those within 300 km."""
+    if feed.updated_at is None:
+        # An empty list would read as "no warnings" when nobody has looked yet.
+        raise HTTPException(status_code=503, detail="Warnings are still loading")
     return {"incidents": await asyncio.to_thread(_near, lat, lon, list(feed.incidents.values()))}
 
 

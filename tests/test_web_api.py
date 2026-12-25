@@ -285,7 +285,14 @@ def test_near_tells_covered_places_from_close_ones(client):
         "far": _incident(id="far", lat=28.6, lon=77.2),
         "nowhere": _incident(id="nowhere", lat=None, lon=None),
     }
+    m.feed.updated_at = datetime.now(timezone.utc)
     found = c.get("/near?lat=13.05&lon=80.25").json()["incidents"]
     assert [(r["id"], r["inside"]) for r in found] == [("a", True), ("b", False)]
     assert found[0]["official"] is False
     assert c.get("/near?lat=95&lon=0").status_code == 422
+
+
+def test_near_does_not_say_none_before_the_first_check(client):
+    c, m = client
+    m.feed.updated_at = None
+    assert c.get("/near?lat=13.05&lon=80.25").status_code == 503

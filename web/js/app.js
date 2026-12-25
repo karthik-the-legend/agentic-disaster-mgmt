@@ -208,12 +208,12 @@ function areaCard() {
   // force: a red warning for tonight must not hide behind today's yellow.
   const top = inside[0]?.item;
   const sachet = state.system?.sources.find((s) => s.id === "sachet");
-  const gap = sachet?.ok === false && h("p", { class: "small" }, "NDMA's feed is not reachable right now, so a warning could be missing.");
+  const gap = sachet?.ok !== true && h("p", { class: "small" }, "NDMA's warnings have not been read just now, so one could be missing. Check sachet.ndma.gov.in.");
   if (!top) {
     const next = rows.find((r) => !r.inside);
     return h("section", { class: "area" },
       h("p", { class: "area-place" }, icon("map-pin"), p.name),
-      h("h2", {}, "No warning found here"),
+      h("h2", {}, gap ? "Not fully checked" : "No warning found here"),
       next && h("p", { class: "small" }, "Nearest: ", h("button", { class: "link", onclick: () => select(next.id) }, next.item.title), `, ${num(next.distance_km)} km away.`),
       gap, h("p", { class: "small muted" }, "Not a guarantee of safety. Follow your district's instructions."), change);
   }

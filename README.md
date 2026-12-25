@@ -2,7 +2,7 @@
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Tests](https://img.shields.io/badge/tests-204%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-205%20passing-brightgreen)
 
 ADMS shows current disaster alerts for India and the world on one live map.
 Open an incident and AI agents summarise it, suggest resources and draft the
@@ -185,7 +185,7 @@ class CyclonePlugin(DisasterPlugin):
 ## 🧪 Tests
 
 ```bash
-python -m pytest tests -q       # 204 tests, no network needed
+python -m pytest tests -q       # 205 tests, no network needed
 
 # With the app running: every view in light, dark and phone sizes, checked for
 # script errors, sideways scrolling and accessibility (axe-core). Needs Chrome.
