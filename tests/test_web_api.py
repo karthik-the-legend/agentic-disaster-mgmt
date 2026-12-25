@@ -275,3 +275,17 @@ def test_a_hazard_named_by_the_classifier_gets_its_own_profile():
         pkg = asyncio.run(agent.process_incident(_incident(id="x", source="manual", disaster_type="unknown")))
     assert pkg.incident.disaster_type == "flood"
     assert pkg.affected_radius_km == 15
+
+
+def test_near_tells_covered_places_from_close_ones(client):
+    c, m = client
+    m.feed.incidents = {
+        "a": _incident(id="a"),  # flood at Chennai, 15 km estimated radius
+        "b": _incident(id="b", lat=13.9, lon=80.27),
+        "far": _incident(id="far", lat=28.6, lon=77.2),
+        "nowhere": _incident(id="nowhere", lat=None, lon=None),
+    }
+    found = c.get("/near?lat=13.05&lon=80.25").json()["incidents"]
+    assert [(r["id"], r["inside"]) for r in found] == [("a", True), ("b", False)]
+    assert found[0]["official"] is False
+    assert c.get("/near?lat=95&lon=0").status_code == 422

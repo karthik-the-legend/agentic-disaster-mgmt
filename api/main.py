@@ -20,7 +20,7 @@ from tools.ssl_compat import enable_system_cert_store
 
 enable_system_cert_store()
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -48,6 +48,7 @@ from tools.incident_store import IncidentStore
 from tools.normalizer import normalize
 from tools.map_generator import generate_incident_map
 from tools.rate_limiter import RateLimiter
+from tools.geo_utils import haversine_distance_km
 from tools.zone_mapper import zone_from_incident
 from tools.resource_finder import find_nearest_resources
 
@@ -665,6 +666,42 @@ async def refresh_feed():
     change = await feed.refresh()
     await _announce_feed(change)
     return {"added": len(change["added"]), "removed": len(change["removed"])}
+
+
+def _near(lat: float, lon: float, incidents: list[IncidentReport]) -> list[dict]:
+    """
+    Which warnings cover a place, and which are close. Official outlines are
+    exact; the rest are ADMS estimates, and are marked so.
+    """
+    from shapely import contains_xy
+    from shapely.geometry import shape
+
+    out = []
+    for incident in incidents:
+        if not incident.has_coordinates():
+            continue
+        distance = haversine_distance_km(lat, lon, incident.lat, incident.lon)
+        official = incident.official_area_geojson is not None
+        if distance > 1500:
+            continue
+        done = _package_cache.get(incident.id) or {}
+        zone = done.get("impact_zone_geojson") or zone_from_incident(incident)[0]
+        # Zones may run past +/-180 (see geo_utils.unwrap_longitude).
+        inside = any(contains_xy(shape(zone), lon + turn, lat) for turn in (-360, 0, 360))
+        if inside or distance <= 300:
+            out.append({
+                "id": incident.id, "inside": inside, "official": official,
+                "distance_km": round(distance),
+            })
+    return sorted(out, key=lambda r: (not r["inside"], r["distance_km"]))
+
+
+@app.get("/near")
+async def get_near(
+    lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)
+):
+    """Warnings whose area covers this place, then those within 300 km."""
+    return {"incidents": await asyncio.to_thread(_near, lat, lon, list(feed.incidents.values()))}
 
 
 @app.get("/incidents/{incident_id}/context")

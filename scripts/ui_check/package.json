@@ -1,0 +1,7 @@
+{
+  "name": "adms-ui-check",
+  "private": true,
+  "description": "Drives the running app in Chrome and checks accessibility with axe-core.",
+  "scripts": { "check": "node check.mjs", "icons": "node icons.mjs" },
+  "devDependencies": { "axe-core": "^4.14.1", "puppeteer-core": "^26.3.0" }
+}

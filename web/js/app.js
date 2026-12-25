@@ -1,7 +1,8 @@
-import { h, icon, placard, SEVERITIES, HAZARDS, sourceName, cap, ago, when, clock, num, toast } from "./ui.js";
+import { h, icon, placard, SEVERITIES, HAZARDS, sourceName, cap, ago, timing, isLater, shortTime, clock, num, toast } from "./ui.js";
+import { LEVELS } from "./guidance.js";
 import { api, state, saved, on, loadFeed, loadSystem, connect, distanceKm } from "./store.js";
 import * as map from "./map.js";
-import { openDetail, closeDetail, setOnClose, detailId } from "./detail.js";
+import { openDetail, closeDetail, setOnClose, setOnShowMap, detailId } from "./detail.js";
 
 const $ = (id) => document.getElementById(id);
 const panel = $("panel");
@@ -10,7 +11,7 @@ const PAGE = 60;
 
 let tab = "live";
 let shown = PAGE;
-const filters = { region: "IN", hazard: "", text: "", off: [], ...saved.get("filters", {}), text: "" };
+const filters = { region: "IN", hazard: "", text: "", off: [], sort: "severity", ...saved.get("filters", {}), text: "" };
 const RANK = Object.fromEntries(SEVERITIES.map((s, i) => [s, 4 - i]));
 
 /* ── Theme ── */
@@ -31,17 +32,19 @@ $("theme").onclick = () => {
 systemDark.addEventListener("change", () => { if (!document.documentElement.dataset.theme) applyTheme(true); });
 
 /* ── Selection and tabs ── */
-function select(id) {
+function select(id, view) {
   if (location.hash.slice(1) !== encodeURIComponent(id)) history.replaceState(null, "", `#${encodeURIComponent(id)}`);
   const item = state.byId.get(id);
   if (item?.lat != null) map.flyTo(item.lon, item.lat, 5);
   map.markSelected(id);
-  openDetail(id);
+  openDetail(id, view ?? (tab === "review" ? "response" : "alert"));
+  $("back-to-alert").hidden = true;
   map.resizeMap();
   markCurrent();
   if (small.matches) $("detail").focus();
 }
 function deselect() {
+  $("back-to-alert").hidden = true;
   const last = detailId();
   history.replaceState(null, "", location.pathname);
   closeDetail();
@@ -51,6 +54,17 @@ function deselect() {
   panel.querySelector(`[data-id="${CSS.escape(last ?? "")}"]`)?.focus();
 }
 setOnClose(deselect);
+
+/* On a phone the alert covers the map, so it can be folded away and back. */
+function peek(on) {
+  $("detail").classList.toggle("peek", on);
+  $("back-to-alert").hidden = !on;
+  document.body.dataset.tab = on ? "map" : tab;
+  if (on) { map.resizeMap(); $("back-to-alert").focus(); } else $("detail").focus();
+}
+$("back-to-alert").append(icon("arrow-left"), "Back to the alert");
+$("back-to-alert").onclick = () => peek(false);
+setOnShowMap(() => peek(true));
 
 function markCurrent() {
   for (const el of panel.querySelectorAll(".item")) el.setAttribute("aria-current", String(el.dataset.id === detailId()));
@@ -71,6 +85,13 @@ document.querySelectorAll("[data-go]").forEach((b) => { b.onclick = () => go(b.d
 small.addEventListener("change", () => { if (!small.matches && tab === "map") go("live"); });
 
 /* ── Live list ── */
+const home = () => watches()[0];
+const fromHome = (i) => { const p = home(); return p && i.lat != null ? distanceKm(p.lat, p.lon, i.lat, i.lon) : null; };
+const SORTS = {
+  severity: null, // the server's own order
+  near: (a, b) => (fromHome(a) ?? 1e9) - (fromHome(b) ?? 1e9),
+  new: (a, b) => new Date(b.updated_timestamp ?? b.timestamp) - new Date(a.updated_timestamp ?? a.timestamp),
+};
 const inRegion = (i) => filters.region !== "IN" || i.country_code === "IN" || i.source === "manual";
 function matches(i) {
   if (!inRegion(i)) return false;
@@ -80,11 +101,15 @@ function matches(i) {
 }
 
 function itemRow(i, stateText) {
+  const away = fromHome(i);
+  const covers = near?.some((r) => r.inside && r.id === i.id);
   return h("button", { class: "item", "data-id": i.id, "aria-current": String(i.id === detailId()), onclick: () => select(i.id) },
     placard(i.disaster_type, i.severity),
     h("span", { class: "body" },
       h("strong", {}, i.title),
-      h("span", { class: "meta" }, h("span", { class: `sev ${i.severity}` }, cap(i.severity)), ` · ${sourceName(i.source)}${i.sources?.length > 1 ? ` +${i.sources.length - 1}` : ""} · ${when(i.updated_timestamp ?? i.timestamp)}`),
+      h("span", { class: "meta" }, h("span", { class: `sev ${i.severity}` }, cap(i.severity)), ` · ${timing(i)}`, away !== null && away < 1000 && ` · ${num(Math.round(away))} km away`),
+      h("span", { class: "meta" }, `${sourceName(i.source)}${i.sources?.length > 1 ? ` and ${i.sources.length - 1} more` : ""}`),
+      covers && h("span", { class: "covers" }, icon("map-pin"), `May cover ${home()?.name}`),
       stateText && h("span", { class: "state" }, stateText)));
 }
 const progressText = (i) =>
@@ -93,22 +118,26 @@ const progressText = (i) =>
 function liveView() {
   const setFilter = (patch) => {
     Object.assign(filters, patch);
-    saved.set("filters", { region: filters.region, hazard: filters.hazard, off: filters.off });
+    saved.set("filters", { region: filters.region, hazard: filters.hazard, off: filters.off, sort: filters.sort });
     shown = PAGE;
     updateLive();
   };
   const hazards = [...new Set(state.incidents.map((i) => i.disaster_type))].sort();
   const search = h("input", { id: "search", type: "search", placeholder: "Search place or event", "aria-label": "Search incidents", class: "grow", oninput: (e) => setFilter({ text: e.target.value }) });
   search.value = filters.text;
+  const sort = h("select", { id: "sort", "aria-label": "Sort by", onchange: (e) => setFilter({ sort: e.target.value }) },
+    [["severity", "Most severe first"], ["near", home() ? `Nearest to ${home().name}` : "Nearest to my place"], ["new", "Newest first"]].map(([k, l]) => h("option", { value: k, selected: k === filters.sort, disabled: k === "near" && !home() }, l)));
   return [
+    h("div", { id: "area" }, areaCard()),
     h("div", { class: "panel-head" },
-      h("h1", {}, "Live incidents"),
+      h("h1", {}, "All alerts"),
       h("div", { class: "seg", role: "group", "aria-label": "Region" }, [["IN", "India"], ["ALL", "World"]].map(([k, label]) =>
         h("button", { "data-region": k, onclick: () => { setFilter({ region: k }); map.viewRegion(k); } }, label))),
       h("div", { class: "sev-filter", id: "sev-filter", role: "group", "aria-label": "Show severity" }, SEVERITIES.map((s) =>
         h("button", { class: s, "data-sev": s, onclick: () => setFilter({ off: filters.off.includes(s) ? filters.off.filter((x) => x !== s) : [...filters.off, s] }) }, h("b", {}, "0"), cap(s)))),
-      h("div", { class: "row", style: "flex-wrap:nowrap" }, search,
-        h("select", { id: "hazard", "aria-label": "Hazard type", style: "width:130px", onchange: (e) => setFilter({ hazard: e.target.value }) },
+      search,
+      h("div", { class: "row two" }, sort,
+        h("select", { id: "hazard", "aria-label": "Hazard type", onchange: (e) => setFilter({ hazard: e.target.value }) },
           h("option", { value: "" }, "All hazards"), hazards.map((k) => h("option", { value: k, selected: k === filters.hazard }, HAZARDS[k] ?? k))))),
     h("div", { id: "list" }),
   ];
@@ -116,7 +145,11 @@ function liveView() {
 
 function updateLive() {
   const candidates = state.incidents.filter(matches);
-  const visible = candidates.filter((i) => !filters.off.includes(i.severity));
+  let visible = candidates.filter((i) => !filters.off.includes(i.severity));
+  if (SORTS[filters.sort]) visible = visible.sort(SORTS[filters.sort]);
+  // What applies now comes before what is only forecast.
+  visible = [...visible.filter((i) => !isLater(i)), ...visible.filter(isLater)];
+  const later = visible.findIndex(isLater);
   map.showIncidents(visible);
   if (tab !== "live" || !$("list")) return;
   for (const b of panel.querySelectorAll("[data-region]")) b.setAttribute("aria-pressed", String(b.dataset.region === filters.region));
@@ -127,7 +160,10 @@ function updateLive() {
   }
   const focused = document.activeElement?.dataset?.id;
   $("list").replaceChildren(...(visible.length
-    ? [...visible.slice(0, shown).map((i) => itemRow(i, progressText(i))),
+    ? [...visible.slice(0, shown).flatMap((i, n) => [
+      n === 0 && later !== 0 && h("h2", { class: "group" }, `In force now (${num(later < 0 ? visible.length : later)})`),
+      n === later && h("h2", { class: "group" }, `Starting later (${num(visible.length - later)})`),
+      itemRow(i, progressText(i))]),
       visible.length > shown && h("div", { class: "more" }, h("button", { class: "btn", onclick: () => { shown += PAGE; updateLive(); } }, `Show more (${num(visible.length - shown)} left)`))].filter(Boolean)
     : [emptyLive()]));
   if (focused) panel.querySelector(`[data-id="${CSS.escape(focused)}"]`)?.focus();
@@ -144,6 +180,75 @@ function emptyLive() {
     filtered
       ? h("button", { class: "btn", onclick: () => { Object.assign(filters, { text: "", hazard: "", off: [] }); saved.set("filters", filters); renderPanel(); } }, "Clear filters")
       : h("button", { class: "btn", onclick: () => { filters.region = "ALL"; saved.set("filters", filters); updateLive(); map.viewRegion("ALL"); } }, "Show the world"));
+}
+
+/* ── My area: the first question people bring to a warning app ── */
+let near = null; // rows from /near for the first saved place, or null if unknown
+async function loadNear() {
+  const p = home();
+  map.setHome(p);
+  if (p) {
+    // Two decimals (about 1 km) is enough, and keeps the exact spot off the wire.
+    try { near = (await api(`/near?lat=${p.lat.toFixed(2)}&lon=${p.lon.toFixed(2)}`)).incidents; } catch { near = null; }
+  } else near = null;
+  $("area")?.replaceChildren(areaCard());
+  if (tab === "live") updateLive();
+}
+
+function areaCard() {
+  const p = home();
+  if (!p) return placeForm({ title: "Is your area affected?", hint: "Enter your town or district. Your place is saved only in this browser.", submit: "Check" });
+  const find = (rows) => rows.map((r) => ({ ...r, item: state.byId.get(r.id) })).filter((r) => r.item);
+  const rows = near && find(near);
+  const change = h("button", { class: "link", onclick: () => go("watch") }, "Change place");
+  if (!rows) return h("section", { class: "area" }, h("h2", {}, p.name), h("p", {}, state.updatedAt ? "This place could not be checked just now." : "Checking for warnings."), change);
+  const inside = rows.filter((r) => r.inside)
+    .sort((a, b) => RANK[b.item.severity] - RANK[a.item.severity] || new Date(a.item.timestamp) - new Date(b.item.timestamp));
+  // The worst warning sets the colour, even when a milder one is already in
+  // force: a red warning for tonight must not hide behind today's yellow.
+  const top = inside[0]?.item;
+  const sachet = state.system?.sources.find((s) => s.id === "sachet");
+  const gap = sachet?.ok === false && h("p", { class: "small" }, "NDMA's feed is not reachable right now, so a warning could be missing.");
+  if (!top) {
+    const next = rows.find((r) => !r.inside);
+    return h("section", { class: "area" },
+      h("p", { class: "area-place" }, icon("map-pin"), p.name),
+      h("h2", {}, "No warning found here"),
+      next && h("p", { class: "small" }, "Nearest: ", h("button", { class: "link", onclick: () => select(next.id) }, next.item.title), `, ${num(next.distance_km)} km away.`),
+      gap, h("p", { class: "small muted" }, "Not a guarantee of safety. Follow your district's instructions."), change);
+  }
+  return h("section", { class: `area on ${top.severity}` },
+    h("p", { class: "area-place" }, icon("map-pin"), p.name),
+    h("h2", {}, isLater(top) ? `${LEVELS[top.severity].colour} warning from ${shortTime(top.timestamp)}` : LEVELS[top.severity].act),
+    h("p", { class: "small" }, inside.length === 1 ? "1 warning may cover this place." : `${inside.length} warnings may cover this place.`),
+    h("ul", { class: "area-list" }, inside.slice(0, 3).map((r) => h("li", {}, h("button", { onclick: () => select(r.id) }, h("b", {}, r.item.title), h("span", {}, `${LEVELS[r.item.severity].colour}, ${timing(r.item)}`))))),
+    inside.length > 3 && h("p", { class: "small" }, `And ${inside.length - 3} more, marked in the list below.`),
+    !inside.some((r) => r.official) && h("p", { class: "small" }, "Warning areas here are estimates. Check with your district."),
+    gap, change);
+}
+
+function addPlace(w) {
+  if (watches().some((x) => distanceKm(x.lat, x.lon, w.lat, w.lon) < 1)) return toast(`${w.name} is already saved`);
+  saved.set("watches", [...watches(), w]);
+  map.flyTo(w.lon, w.lat, 6);
+  renderPanel();
+  loadNear();
+}
+
+function placeForm({ title, hint, submit, extra, options = () => ({ km: 100, min: "medium" }) }) {
+  const place = h("input", { id: "w-place", placeholder: "Town or district", required: true, "aria-label": "Town or district", autocomplete: "address-level2" });
+  return h("form", { class: "area", onsubmit: async (e) => {
+    e.preventDefault();
+    try { const g = await api(`/geocode?q=${encodeURIComponent(place.value)}`); addPlace({ name: place.value.trim(), lat: g.lat, lon: g.lon, ...options() }); } catch (err) { toast(err.message, { error: true }); }
+  } },
+    h("h2", {}, title), hint && h("p", { class: "small muted" }, hint),
+    h("div", { class: "row nowrap" }, place, h("button", { class: "btn primary" }, submit)), extra,
+    h("button", { class: "btn", type: "button", onclick: () => {
+      if (!navigator.geolocation) return toast("This browser cannot share a location. Type a place name instead.", { error: true });
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => addPlace({ name: "My location", lat: coords.latitude, lon: coords.longitude, ...options() }),
+        () => toast("Your location is not available. Type a place name instead.", { error: true }));
+    } }, icon("locate-fixed"), "Use my location"));
 }
 
 /* ── Review ── */
@@ -164,7 +269,7 @@ function reviewView() {
     h("div", { class: "panel-head" }, h("h1", {}, "Review"), h("p", { class: "muted" }, "Drafts the agents have written. Each one needs a person's decision.")),
     waiting.length
       ? waiting.map((r) => itemRow(r, r.review_reasons.length ? `${r.review_reasons.length} point${r.review_reasons.length > 1 ? "s" : ""} to check` : "No flags raised"))
-      : h("div", { class: "empty" }, h("h2", {}, "Nothing waiting"), h("p", {}, "Open an incident on the Live tab and choose Analyse with AI agents. Its drafts will appear here.")),
+      : h("div", { class: "empty" }, h("h2", {}, "Nothing waiting"), h("p", {}, "Open an incident on the Alerts tab, choose Response plan, then Analyse. Its drafts will appear here.")),
     decided.length > 0 && h("div", { class: "block" }, h("h2", {}, "Decided")),
     decided.map((r) => itemRow(r, r.review_status === "APPROVED" ? "Approved" : "Rejected")),
   ];
@@ -176,32 +281,25 @@ const watchHits = (w, list = state.incidents) => list.filter((i) =>
   i.lat !== null && RANK[i.severity] >= RANK[w.min] && distanceKm(w.lat, w.lon, i.lat, i.lon) <= w.km);
 
 function watchView() {
-  const addWatch = (w) => { saved.set("watches", [...watches(), w]); renderPanel(); map.flyTo(w.lon, w.lat, 6); };
-  const place = h("input", { id: "w-place", placeholder: "Town or district", required: true });
   const km = h("select", { id: "w-km" }, [25, 50, 100, 250, 500].map((v) => h("option", { value: String(v), selected: v === 100 }, `${v} km`)));
   const min = h("select", { id: "w-min" }, [["low", "Any severity"], ["medium", "Medium and above"], ["high", "High and above"], ["critical", "Critical only"]].map(([v, l]) => h("option", { value: v, selected: v === "medium" }, l)));
-  const make = (name, lat, lon) => addWatch({ name, lat, lon, km: +km.value, min: min.value });
   const permission = "Notification" in window ? Notification.permission : "unsupported";
   return [
-    h("div", { class: "panel-head" }, h("h1", {}, "Watch areas"), h("p", { class: "muted" }, "Get told when a new incident appears near a place you care about.")),
+    h("div", { class: "panel-head" }, h("h1", {}, "My places"), h("p", { class: "muted" }, "Home, family, a project site. You are told when a new alert appears near one. The first place is the one checked on the Alerts tab.")),
     watches().map((w, n) => {
       const hits = watchHits(w);
       return h("div", { class: "block" },
-        h("div", { class: "row" }, h("h2", { class: "grow" }, w.name), h("button", { class: "btn", "aria-label": `Remove ${w.name}`, onclick: () => { saved.set("watches", watches().filter((_, i) => i !== n)); renderPanel(); } }, "Remove")),
+        h("div", { class: "row" }, h("h2", { class: "grow" }, w.name),
+          n > 0 && h("button", { class: "btn", "aria-label": `Put ${w.name} first`, onclick: () => { saved.set("watches", [w, ...watches().filter((_, i) => i !== n)]); renderPanel(); loadNear(); } }, "Put first"),
+          h("button", { class: "btn", "aria-label": `Remove ${w.name}`, onclick: () => { saved.set("watches", watches().filter((_, i) => i !== n)); renderPanel(); loadNear(); } }, "Remove")),
         h("p", { class: "muted small" }, `Within ${w.km} km, ${w.min === "low" ? "any severity" : `${w.min} or worse`}`),
         hits.length ? hits.slice(0, 5).map((i) => itemRow(i)) : h("p", {}, "Nothing nearby right now."),
         hits.length > 5 && h("p", { class: "small muted" }, `And ${hits.length - 5} more on the map.`));
     }),
-    h("form", { class: "block", onsubmit: async (e) => {
-      e.preventDefault();
-      try { const g = await api(`/geocode?q=${encodeURIComponent(place.value)}`); make(place.value.trim(), g.lat, g.lon); } catch (err) { toast(err.message, { error: true }); }
-    } },
-      h("h2", {}, "Add a place"), h("label", {}, "Place", place),
-      h("div", { class: "row" }, h("label", { class: "grow" }, "Within", km), h("label", { class: "grow" }, "Severity", min)),
-      h("div", { class: "row" }, h("button", { class: "btn primary" }, "Add place"),
-        h("button", { class: "btn", type: "button", onclick: () => navigator.geolocation?.getCurrentPosition(
-          ({ coords }) => make("My location", coords.latitude, coords.longitude),
-          () => toast("Your location is not available. Type a place name instead.", { error: true })) }, "Use my location"))),
+    placeForm({
+      title: "Add a place", submit: "Add", options: () => ({ km: +km.value, min: min.value }),
+      extra: h("div", { class: "row two" }, h("label", {}, "Tell me within", km), h("label", {}, "Severity", min)),
+    }),
     h("div", { class: "block" }, h("h2", {}, "Notifications"),
       permission === "granted" ? h("p", {}, "On. They arrive while ADMS is open, including in the background.")
         : permission === "default" ? [h("p", {}, "Turn them on to be told while ADMS is open in the background."), h("div", {}, h("button", { class: "btn", onclick: () => Notification.requestPermission().then(renderPanel) }, "Turn on notifications"))]
@@ -282,7 +380,7 @@ function openReport(keep) {
         state.runs.set(run.incident_id, run);
         dialog.close();
         await loadFeed();
-        select(run.incident_id);
+        select(run.incident_id, "response");
       } catch (err) { toast(err.message, { error: true }); }
       submit.disabled = false;
     } },
@@ -323,13 +421,36 @@ on("feed", () => {
   freshness();
   offlineNote(state.offline);
   loadRecords();
+  loadNear();
   // Redrawing a form would wipe what is being typed.
   if (tab === "live") { if ($("hazard")?.options.length > 1) updateLive(); else renderPanel(); } else updateLive();
 });
-on("system", () => { if (tab === "system" && !panel.contains(document.activeElement)) renderPanel(); });
+on("system", () => {
+  $("area")?.contains(document.activeElement) || $("area")?.replaceChildren(areaCard());
+  if (tab === "system" && !panel.contains(document.activeElement)) renderPanel(); });
 addEventListener("hashchange", () => { const id = decodeURIComponent(location.hash.slice(1)); if (id && id !== detailId()) select(id); });
 
+/* ── Rain radar ── */
+const radarButton = $("radar");
+radarButton.append(icon("cloud-rain"), h("span", {}, "Rain radar"));
+let radarTimer = null;
+async function setRadar(on) {
+  clearInterval(radarTimer);
+  try {
+    const time = await map.toggleRadar(on);
+    radarButton.setAttribute("aria-pressed", String(!!time));
+    radarButton.lastChild.textContent = time ? `Rain at ${shortTime(time)}` : "Rain radar";
+    if (time) radarTimer = setInterval(() => setRadar(true), 600000);
+  } catch {
+    radarButton.setAttribute("aria-pressed", "false");
+    radarButton.lastChild.textContent = "Rain radar";
+    toast("The rain radar is not available right now.", { error: true });
+  }
+}
+radarButton.onclick = () => setRadar(radarButton.getAttribute("aria-pressed") !== "true");
+
 /* ── Start ── */
+for (const b of document.querySelectorAll("[data-icon]")) b.prepend(icon(b.dataset.icon));
 $("legend").append(...SEVERITIES.map((s) => h("li", {}, h("i", { style: `background:var(--${s})` }), cap(s))));
 applyTheme(false);
 const query = new URLSearchParams(location.search);

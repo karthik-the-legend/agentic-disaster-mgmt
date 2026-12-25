@@ -28,3 +28,4 @@ data/hospitals.geojson
 
 # Local database (incidents, drafts, audit log)
 data/adms.sqlite3*
+node_modules/

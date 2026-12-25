@@ -112,7 +112,7 @@ def zone_from_incident(
     else:
         zone_geojson = create_buffer_zone(incident.lat, incident.lon, radius_km)
 
-    logger.info(
+    logger.debug(
         f"Zone created: {incident.id} | {incident.disaster_type} | r={radius_km:.1f}km | shape={shape}"
     )
     return zone_geojson, radius_km

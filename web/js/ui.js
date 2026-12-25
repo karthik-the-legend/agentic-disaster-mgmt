@@ -1,4 +1,5 @@
 // DOM helpers, icons and wording shared by every view.
+import { ICONS } from "./icons.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -34,12 +35,6 @@ const GLYPHS = {
 };
 export const glyphPath = (type) => GLYPHS[type] ?? GLYPHS.unknown;
 
-const ICONS = {
-  close: "M5 5l14 14M19 5 5 19",
-  sun: "M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M5 5l1.700 1.700M17.300 17.300 19 19M5 19l1.700-1.700M17.300 6.700 19 5",
-  moon: "M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z",
-};
-
 export function svg(path, width = 2) {
   const s = document.createElementNS(SVG_NS, "svg");
   s.setAttribute("viewBox", "0 0 24 24");
@@ -52,7 +47,19 @@ export function svg(path, width = 2) {
   s.append(p);
   return s;
 }
-export const icon = (name) => svg(ICONS[name]);
+export function icon(name) {
+  const s = document.createElementNS(SVG_NS, "svg");
+  for (const [k, v] of Object.entries({
+    viewBox: "0 0 24 24", "aria-hidden": "true", class: "icon", fill: "none", stroke: "currentColor",
+    "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round",
+  })) s.setAttribute(k, v);
+  for (const [tag, attrs] of ICONS[name]) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    s.append(el);
+  }
+  return s;
+}
 
 export const placard = (type, severity, big) =>
   h("span", { class: `placard ${severity}${big ? " big" : ""}` }, svg(glyphPath(type)));
@@ -81,8 +88,18 @@ export function ago(iso) {
   if (a < 60 * 36) return REL.format(Math.round(min / 60), "hour");
   return REL.format(Math.round(min / 1440), "day");
 }
-/** Official warnings are often issued ahead of time: "starts in 2 days". */
-export const when = (iso) => (new Date(iso) - Date.now() > 60000 ? `starts ${ago(iso)}` : ago(iso));
+export const isLater = (i) => new Date(i.timestamp) - Date.now() > 60000;
+const HM = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
+const DAY = new Intl.DateTimeFormat("en-IN", { weekday: "short" });
+/** "5:30 pm" today, "Sat 8:31 am" within the week, a date after that. */
+export function shortTime(iso) {
+  const d = new Date(iso);
+  if (d.toDateString() === new Date().toDateString()) return HM.format(d);
+  return Math.abs(d - Date.now()) < 6 * 864e5 ? `${DAY.format(d)} ${HM.format(d)}` : clock(iso);
+}
+/** The one time that matters: when it starts, else when it ends, else its age. */
+export const timing = (i) =>
+  isLater(i) ? `starts ${shortTime(i.timestamp)}` : i.expires ? `until ${shortTime(i.expires)}` : ago(i.updated_timestamp ?? i.timestamp);
 export const clock = (iso) =>
   new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short" }).format(new Date(iso));
 export const num = (n) => new Intl.NumberFormat("en-IN").format(n);

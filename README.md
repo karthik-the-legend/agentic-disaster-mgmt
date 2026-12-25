@@ -2,7 +2,7 @@
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Tests](https://img.shields.io/badge/tests-198%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-204%20passing-brightgreen)
 
 ADMS shows current disaster alerts for India and the world on one live map.
 Open an incident and AI agents summarise it, suggest resources and draft the
@@ -51,6 +51,13 @@ For hospitals near an incident, run `python scripts/download_hospitals.py` once
 
 ## What it does
 
+- **Is my area affected?** Enter a town and the first thing on screen is the
+  answer: the worst warning that may cover it, and when it starts or ends.
+- **What to do**: each alert says what its colour asks of you, gives short do's
+  and don'ts, and has one-tap emergency numbers in India. This works offline.
+- **Listen** reads an alert aloud. **Share** sends the agency's own warning and
+  link, never an AI draft.
+- **Rain radar** on the map, from RainViewer.
 - **Live feed** from five official sources, checked every five minutes. Reports
   of the same event from different agencies are merged.
 - **Map and list** with severity in the IMD colour code, region, hazard and text
@@ -59,10 +66,11 @@ For hospitals near an incident, run `python scripts/download_hospitals.py` once
   towns inside it, current weather, and nearby hospitals and NDRF bases.
 - **AI analysis on request** with each step shown as it runs.
 - **Drafts** you can edit, translate into 12 Indian languages, copy, print, or
-  export as a CAP 1.2 file marked `Draft`.
+  export as a CAP 1.2 file marked `Draft`. A second model reads each translation
+  back into English, and a changed hazard or number is flagged.
 - **Review** by a named person. Decisions go in a permanent activity log.
 - **Report an incident** in plain words, with a place name or a map mark.
-- **Watch areas** that notify you while the app is open.
+- **My places** that notify you while the app is open.
 - **Offline**: the last data stays readable and is clearly marked as old.
 
 | Source | Covers |
@@ -74,7 +82,9 @@ For hospitals near an incident, run `python scripts/download_hospitals.py` once
 | [NASA EONET](https://eonet.gsfc.nasa.gov) | Volcanoes, storms and fires seen from space |
 
 Weather is from Open-Meteo, place names and populations from GeoNames
-(CC BY 4.0), and the map from OpenFreeMap and OpenStreetMap contributors.
+(CC BY 4.0), and the map from OpenFreeMap and OpenStreetMap contributors. Rain radar is from
+[RainViewer](https://www.rainviewer.com/api.html), free for personal, educational
+and small-scale use; a larger deployment needs its own arrangement.
 
 ---
 
@@ -175,7 +185,11 @@ class CyclonePlugin(DisasterPlugin):
 ## 🧪 Tests
 
 ```bash
-python -m pytest tests -q       # 198 tests, no network needed
+python -m pytest tests -q       # 204 tests, no network needed
+
+# With the app running: every view in light, dark and phone sizes, checked for
+# script errors, sideways scrolling and accessibility (axe-core). Needs Chrome.
+cd scripts/ui_check && npm install && npm run check
 ```
 
 `scripts/smoke/` holds manual checks that call live APIs and use your quota.
@@ -186,4 +200,5 @@ The original Streamlit dashboard is still in `ui/dashboard.py`
 ## 📄 License
 
 MIT. See [LICENSE](LICENSE). MapLibre GL and the Barlow fonts keep their own
-licences in `web/vendor` and `web/fonts`.
+licences in `web/vendor` and `web/fonts`. Icons are from
+[Lucide](https://lucide.dev) (ISC).

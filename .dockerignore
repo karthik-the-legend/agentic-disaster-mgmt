@@ -14,3 +14,4 @@ data/hospitals.geojson
 screenshots/
 notebooks/
 *.md
+scripts/ui_check/node_modules/

@@ -11,7 +11,8 @@ const RANK = { low: 1, medium: 2, high: 3, critical: 4 };
 const EMPTY = { type: "FeatureCollection", features: [] };
 
 let map, handlers, ready = false, pickHandler = null;
-let incidents = EMPTY, zone = EMPTY, places = EMPTY, selectedId = "";
+let incidents = EMPTY, zone = EMPTY, places = EMPTY, home = EMPTY, selectedId = "";
+let radar = null; // { tiles, time } while the rain layer is on
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const isDark = () => document.documentElement.hasAttribute("data-dark");
@@ -114,6 +115,7 @@ function addLayers() {
   map.addLayer({ id: "zone-official", type: "line", source: "zone", filter: ["get", "official"], paint: { "line-color": ["get", "color"], "line-width": 2.5 } });
   map.addLayer({ id: "zone-estimate", type: "line", source: "zone", filter: ["!", ["get", "official"]], paint: { "line-color": ["get", "color"], "line-width": 2, "line-dasharray": [3, 2] } });
 
+  addRadar();
   map.addSource("places", { type: "geojson", data: places });
   map.addLayer({ id: "places", type: "circle", source: "places", paint: { "circle-radius": 6, "circle-color": ["match", ["get", "kind"], "ndrf_base", css("--ink"), css("--accent")], "circle-stroke-width": 2, "circle-stroke-color": css("--surface") } });
   if (font) map.addLayer({ id: "places-label", type: "symbol", source: "places", layout: { "text-field": ["get", "name"], "text-font": font, "text-size": 12, "text-offset": [0, 0.9], "text-anchor": "top", "text-optional": true }, paint: { "text-color": css("--ink"), "text-halo-color": css("--surface"), "text-halo-width": 1.5 } });
@@ -140,6 +142,9 @@ function addLayers() {
       "icon-allow-overlap": true, "symbol-sort-key": ["get", "rank"],
     },
   });
+  map.addSource("home", { type: "geojson", data: home });
+  map.addLayer({ id: "home", type: "circle", source: "home", paint: { "circle-radius": 7, "circle-color": css("--accent"), "circle-stroke-width": 3, "circle-stroke-color": css("--surface") } });
+  if (font) map.addLayer({ id: "home-label", type: "symbol", source: "home", layout: { "text-field": ["get", "name"], "text-font": font, "text-size": 13, "text-offset": [0, 0.9], "text-anchor": "top" }, paint: { "text-color": css("--ink"), "text-halo-color": css("--surface"), "text-halo-width": 2 } });
   map.addLayer({ id: "selected", type: "circle", source: "incidents", filter: ["==", ["get", "id"], selectedId], paint: { "circle-radius": 24, "circle-color": "transparent", "circle-stroke-width": 3, "circle-stroke-color": css("--accent") } });
 }
 
@@ -182,6 +187,32 @@ export function setZone(geometry, official, severity, fit) {
 export function setPlaces(list) {
   places = { type: "FeatureCollection", features: list.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { name: p.name, kind: p.resource_type } })) };
   setData("places", places);
+}
+
+/** The first of the user's places, marked so warnings can be judged against it. */
+export function setHome(place) {
+  home = place ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: [place.lon, place.lat] }, properties: { name: place.name } }] } : EMPTY;
+  setData("home", home);
+}
+
+function addRadar() {
+  if (!radar || map.getSource("radar")) return;
+  map.addSource("radar", { type: "raster", tiles: [radar.tiles], tileSize: 256, maxzoom: 7, attribution: '<a href="https://www.rainviewer.com" target="_blank" rel="noopener">RainViewer</a>' });
+  map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.65 } }, map.getLayer("zone-fill") ? "zone-fill" : undefined);
+}
+
+/** Latest rain radar picture. Returns its time, or null when switched off. */
+export async function toggleRadar(on) {
+  if (map?.getLayer("radar")) { map.removeLayer("radar"); map.removeSource("radar"); }
+  radar = null;
+  if (!on || !map) return null;
+  const res = await fetch("https://api.rainviewer.com/public/weather-maps.json");
+  if (!res.ok) throw new Error(`radar ${res.status}`);
+  const data = await res.json();
+  const last = data.radar.past.at(-1);
+  radar = { tiles: `${data.host}${last.path}/256/{z}/{x}/{y}/2/1_1.png`, time: new Date(last.time * 1000) };
+  if (ready) addRadar();
+  return radar.time;
 }
 
 export function viewRegion(region) {

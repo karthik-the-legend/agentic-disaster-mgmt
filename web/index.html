@@ -24,11 +24,11 @@
 <header class="bar">
   <a class="brand" href="/" aria-label="ADMS home"><img src="/web/icons/icon.svg" alt="" width="28" height="28"><b>ADMS</b></a>
   <nav class="tabs" aria-label="Sections">
-    <button data-go="map" class="only-small">Map</button>
-    <button data-go="live">Live</button>
-    <button data-go="review">Review<span class="count" id="review-count" hidden></span></button>
-    <button data-go="watch">Watch</button>
-    <button data-go="system">System</button>
+    <button data-go="map" class="only-small" data-icon="map">Map</button>
+    <button data-go="live" data-icon="triangle-alert">Alerts</button>
+    <button data-go="review" data-icon="clipboard-check">Review<span class="count" id="review-count" hidden></span></button>
+    <button data-go="watch" data-icon="map-pin">My places</button>
+    <button data-go="system" data-icon="activity">System</button>
   </nav>
   <p class="freshness" id="freshness" role="status"></p>
   <button class="icon-btn" id="theme" aria-label="Switch between light and dark"></button>
@@ -39,7 +39,9 @@
   <section class="panel" id="panel" tabindex="-1" aria-label="Incidents"></section>
   <section class="map-wrap" aria-label="Map">
     <div id="map"></div>
-    <p class="map-note" id="map-note" hidden></p>
+    <p class="map-note" id="map-note" role="status" hidden></p>
+    <button class="btn back-to-alert" id="back-to-alert" hidden></button>
+    <button class="btn radar-btn" id="radar" aria-pressed="false"></button>
     <ul class="legend" id="legend" aria-label="Severity colours"></ul>
   </section>
   <aside class="detail" id="detail" aria-label="Incident detail" tabindex="-1" hidden></aside>

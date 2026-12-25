@@ -58,6 +58,7 @@ a{color:var(--accent)}
 .icon-btn{display:grid;place-items:center;width:38px;height:38px;flex:none;border:0;border-radius:6px;background:none}
 .icon-btn:hover{background:var(--raised)}
 .icon-btn svg{width:20px;height:20px}
+.icon{width:18px;height:18px;flex:none}
 input,select,textarea{width:100%;min-height:38px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 textarea{line-height:1.5;resize:vertical}
 input[type=checkbox]{width:18px;min-height:18px;accent-color:var(--accent)}
@@ -74,12 +75,12 @@ label input,label select,label textarea{font-weight:400;font-size:15px}
 .bar{display:flex;align-items:center;gap:16px;height:56px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line);flex:none}
 .brand{display:flex;align-items:center;gap:9px;color:var(--ink);text-decoration:none;font:700 21px/1 var(--display)}
 .tabs{display:flex;height:100%}
-.tabs button{position:relative;border:0;background:none;padding:0 14px;font-weight:500;color:var(--muted)}
+.tabs button{display:flex;align-items:center;gap:7px;position:relative;border:0;background:none;padding:0 14px;font-weight:500;color:var(--muted)}
 .tabs button:hover{color:var(--ink)}
 .tabs button[aria-current=page]{color:var(--ink)}
 .tabs button[aria-current=page]::after{content:"";position:absolute;inset:auto 10px 0;height:3px;background:var(--accent)}
-.only-small{display:none}
-.count{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:10px;background:var(--high);color:#fff;font:600 13px/20px var(--display);text-align:center}
+.tabs .only-small{display:none}
+.count{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--high);color:#fff;font:600 13px/20px var(--display);text-align:center}
 .freshness{margin-left:auto;color:var(--muted);font-size:13px;white-space:nowrap}
 .offline{padding:8px 14px;background:var(--medium);color:var(--on-medium);font-weight:500;flex:none}
 
@@ -90,11 +91,13 @@ main{flex:1;min-height:0;display:flex}
 #map{position:absolute;inset:0}
 .detail{width:456px;flex:none;overflow-y:auto;background:var(--surface);border-left:1px solid var(--line)}
 .panel:focus,.detail:focus{outline:none}
-.map-note{position:absolute;inset:14px 60px auto 14px;width:fit-content;padding:8px 12px;border-radius:6px;background:var(--surface);box-shadow:var(--shadow)}
+.map-note{position:absolute;z-index:1;inset:62px 60px auto 12px;width:fit-content;padding:8px 12px;border-radius:6px;background:var(--surface);box-shadow:var(--shadow)}
 /* On wide screens the severity filter already shows the colours. */
 .legend{position:absolute;left:12px;bottom:12px;display:none;gap:12px;padding:7px 11px;border-radius:6px;background:var(--surface);box-shadow:var(--shadow);font-size:13px}
 .legend li{display:flex;align-items:center;gap:6px}
 .legend i{width:12px;height:12px;border-radius:3px}
+.radar-btn{position:absolute;left:12px;top:12px;box-shadow:var(--shadow)}
+.radar-btn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .picking .maplibregl-canvas{cursor:crosshair!important}
 .maplibregl-ctrl-group{background:var(--surface)!important}
 :root[data-dark] .maplibregl-ctrl-group button span{filter:invert(1)}
@@ -110,8 +113,29 @@ main{flex:1;min-height:0;display:flex}
 .placard.big svg{width:34px;height:34px}
 .sev{color:var(--sev-ink);font-weight:600}
 
+/* My area: the answer people open the app for, so it leads and takes the colour */
+.area{display:grid;gap:9px;padding:16px 14px;border-bottom:1px solid var(--line)}
+.area h2{font-size:22px}
+.area .row>input{flex:1;min-width:0}
+.area .link{font-size:14px}
+.area-place{display:flex;align-items:center;gap:6px;font-weight:600}
+.area.on{background:var(--sev);color:var(--on-sev);border-bottom:0}
+.area.on h2{font-size:30px;line-height:1.05}
+.area.on .link{color:inherit}
+.area.on :focus-visible{outline-color:var(--on-sev)}
+.area-list{display:grid;gap:1px;border-radius:7px;overflow:hidden}
+.area-list button{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:9px 11px;align-items:center;border:0;text-align:left;background:var(--surface);color:var(--ink)}
+.area-list button:hover{background:var(--raised)}
+.area-list b{font-weight:600;line-height:1.3}
+.area-list span{color:var(--muted);font-size:13px;white-space:nowrap}
+.covers{display:flex;align-items:center;gap:4px;font-size:13.5px;font-weight:600;color:var(--ink)}
+.covers .icon{width:15px;height:15px}
+.group{padding:12px 14px 7px;font-size:15px;color:var(--muted);background:var(--raised);border-bottom:1px solid var(--line)}
+.row.nowrap{flex-wrap:nowrap}
+.row.two>*{flex:1 1 0;min-width:0}
+
 /* List panel */
-.panel-head{position:sticky;top:0;z-index:2;display:grid;gap:10px;padding:14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.panel-head{display:grid;gap:10px;padding:14px;background:var(--surface);border-bottom:1px solid var(--line)}
 .panel-head h1{font-size:20px}
 .sev-filter{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .sev-filter button{display:grid;gap:1px;padding:7px 8px 6px;text-align:left;border:1px solid var(--line);border-top:4px solid var(--sev);border-radius:6px;background:var(--surface);font-size:13px;color:var(--muted)}
@@ -141,6 +165,28 @@ main{flex:1;min-height:0;display:flex}
 .d-head{position:sticky;top:0;z-index:2;display:flex;gap:12px;padding:14px;background:var(--surface);border-bottom:1px solid var(--line)}
 .d-head h1{font-size:20px;overflow-wrap:anywhere}
 .d-head .body{flex:1;min-width:0;display:grid;gap:3px;align-content:center}
+.views{position:sticky;top:var(--head,81px);z-index:2;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.views button{display:flex;align-items:center;justify-content:center;gap:8px}
+.tag{padding:1px 7px;border-radius:4px;background:var(--ink);color:var(--surface);font-size:12px;line-height:18px}
+.act{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:16px}
+.act b{font-weight:600}
+.chip{padding:4px 10px;border-radius:5px;background:var(--sev);color:var(--on-sev);font:600 16px/1.3 var(--display)}
+.when{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+.when .track{position:relative;height:8px;border-radius:4px;background:var(--line)}
+.when .track i{position:absolute;inset-block:0;border-radius:4px;background:var(--sev)}
+.when .track b{position:absolute;top:-4px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 2px var(--surface)}
+.when .ends{display:flex;justify-content:space-between}
+.do{display:grid;gap:9px}
+.do li{display:grid;grid-template-columns:22px 1fr;gap:9px;font-size:16px;line-height:1.4}
+.do .icon{width:20px;height:20px;margin-top:1px;color:var(--low-ink);stroke-width:2.6}
+.do.dont .icon{color:var(--critical-ink)}
+.calls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.calls a{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 9px;min-height:52px;padding:8px 11px;border:1px solid var(--line);border-radius:7px;color:var(--ink);text-decoration:none}
+.calls a:hover{border-color:var(--muted)}
+.calls .icon{grid-row:1/3;color:var(--accent)}
+.calls b{font:600 18px/1.1 var(--display)}
+.calls span{font-size:13px;color:var(--muted)}
+.small-only,.back-to-alert{display:none}
 .section{padding:16px 14px;border-bottom:1px solid var(--line);display:grid;gap:10px}
 .section>h2{font-size:17px}
 .prose{white-space:pre-line;overflow-wrap:anywhere;max-width:62ch}
@@ -190,12 +236,16 @@ dialog h1{font-size:21px}
 
 @media (max-width:1180px){.detail{width:400px}.panel{width:320px}.freshness{display:none}}
 @media (max-width:860px){
-  .only-small{display:block}
+  .tabs .only-small{display:flex}
   .legend{display:flex}
+  .small-only{display:inline-flex}
+  .back-to-alert:not([hidden]){display:inline-flex;position:absolute;z-index:2;left:12px;right:12px;bottom:60px;box-shadow:var(--shadow)}
   .bar{gap:8px}
   #theme{margin-left:auto}
   .tabs{position:fixed;z-index:10;inset:auto 0 0;height:calc(58px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--surface);border-top:1px solid var(--line)}
-  .tabs button{flex:1;padding:0 4px}
+  .tabs button{flex:1;flex-direction:column;justify-content:center;gap:3px;padding:0 2px;font-size:12.5px}
+  .tabs .icon{width:21px;height:21px}
+  .count{position:absolute;top:5px;left:calc(50% + 6px);min-width:18px;padding:0 5px;font-size:11.5px;line-height:17px}
   .tabs button[aria-current=page]::after{inset:0 10px auto}
   main{position:relative;margin-bottom:calc(58px + env(safe-area-inset-bottom))}
   .panel{position:absolute;inset:0;z-index:3;width:auto;border:0}

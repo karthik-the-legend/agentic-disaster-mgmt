@@ -378,6 +378,18 @@ the mechanics.
 - **Map Size**: Each Folium map HTML is ~450-500KB. With many concurrent
   incidents, dashboard page weight becomes significant.
 
+### Public advice and "Is my area affected?"
+- Most warning areas are ADMS estimates (a circle around the named districts),
+  so a place near the edge can be wrongly included or missed.
+- Advice for floods, earthquakes, landslides, heat, rain, cold, cyclones and
+  tsunamis is condensed from IMD and NDMA material. Avalanche, fire, volcano,
+  drought, fog and thunderstorm advice is general and cites no source. Have a
+  disaster management professional review all of it before public use.
+- The translation check catches a changed hazard, a missing number or English
+  left in. It does not judge tone or grammar.
+- Rain radar covers most of India but not all of it. No rain shown can also
+  mean no radar there.
+
 ## Production Gaps (not in scope for this project)
 - No push notification system for real alerts
 - No authentication or role-based access control

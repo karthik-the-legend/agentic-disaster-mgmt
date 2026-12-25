@@ -1,6 +1,7 @@
 // The right-hand panel: what the source says, what is nearby, what the agents
 // drafted, and the human decision.
-import { h, icon, placard, HAZARDS, sourceName, cap, words, when, clock, num, safeUrl, toast } from "./ui.js";
+import { h, icon, placard, HAZARDS, sourceName, cap, words, timing, isLater, shortTime, clock, num, safeUrl, toast } from "./ui.js";
+import { LEVELS, HELPLINES, guidanceFor } from "./guidance.js";
 import { api, state, saved, on, loadFeed } from "./store.js";
 import * as map from "./map.js";
 
@@ -8,6 +9,8 @@ const root = document.getElementById("detail");
 let current = null; // { id, item, context, pkg, tab, language, drafts }
 let onClose = () => {};
 export const setOnClose = (fn) => { onClose = fn; };
+let onShowMap = () => {};
+export const setOnShowMap = (fn) => { onShowMap = fn; };
 
 const STEPS = {
   locate: ["Locate", "Coordinates and current weather"],
@@ -45,14 +48,17 @@ on("run", (run) => {
 });
 on("reviewed", (d) => { if (d.incident_id === current?.id) load(false); });
 
-export function openDetail(id) {
-  current = { id, item: state.byId.get(id), tab: "alert_sms", drafts: {} };
+export function openDetail(id, view = "alert") {
+  hush();
+  root.classList.remove("peek");
+  current = { view, id, item: state.byId.get(id), tab: "alert_sms", drafts: {} };
   root.hidden = false;
   render();
   root.scrollTop = 0;
   load(true);
 }
 export function closeDetail() {
+  hush();
   current = null;
   root.hidden = true;
   root.replaceChildren();
@@ -111,13 +117,16 @@ function render() {
   }
   root.replaceChildren(...[
     header(item),
-    sourceSection(item, context),
-    factsSection(item, context, failed),
-    actionSection(item, pkg, run),
-    ...(pkg && run?.state !== "running"
-      ? [summarySection(pkg), planSection(pkg), draftSection(pkg), reviewSection(pkg), evidenceSection(pkg)]
+    viewSwitch(pkg, run),
+    ...(current.view === "alert" || printing
+      ? [timeSection(item), sourceSection(item, context), adviceSection(item, context), factsSection(item, context, failed), facilitySection(context)]
       : []),
-    facilitySection(context),
+    ...(current.view === "response" || printing
+      ? [actionSection(item, pkg, run),
+        ...(pkg && run?.state !== "running"
+          ? [summarySection(pkg), planSection(pkg), draftSection(pkg), reviewSection(pkg), evidenceSection(pkg)]
+          : [])]
+      : []),
   ].filter(Boolean));
   root.scrollTop = scroll;
   if (active) document.getElementById(active)?.focus({ preventScroll: true });
@@ -129,8 +138,91 @@ function header(item) {
     h("div", { class: "body" },
       h("h1", {}, item.title),
       item.source && h("p", { class: "small" },
-        h("span", { class: `sev ${item.severity}` }, cap(item.severity)), ` · ${HAZARDS[item.disaster_type] ?? "Incident"} · ${when(item.updated_timestamp ?? item.timestamp)}`)),
-    h("button", { class: "icon-btn", "aria-label": "Close incident", onclick: () => onClose() }, icon("close")));
+        h("span", { class: `sev ${item.severity}` }, cap(item.severity)), ` · ${HAZARDS[item.disaster_type] ?? "Incident"} · ${timing(item)}`)),
+    h("button", { class: "icon-btn", "aria-label": "Close incident", onclick: () => onClose() }, icon("x")));
+}
+
+// On paper there are no views to switch, so a printed report holds both.
+let printing = false;
+for (const [event, on] of [["beforeprint", true], ["afterprint", false]]) {
+  addEventListener(event, () => { if (current) { printing = on; render(); } });
+}
+
+// Advice for the public and tools for responders are separate jobs, so they
+// are separate views instead of one long page.
+function viewSwitch(pkg, run) {
+  const note = run?.state === "running" ? "working" : pkg && !pkg.review ? "to review" : null;
+  const tab = (key, label, extra) => h("button", { id: `view-${key}`, "aria-pressed": String(current.view === key), onclick: () => { current.view = key; root.scrollTop = 0; render(); } }, label, extra && h("span", { class: "tag" }, extra));
+  return h("div", { class: "views no-print" }, h("div", { class: "seg", role: "group", "aria-label": "Alert view" }, tab("alert", "What to know"), tab("response", "Response plan", note)));
+}
+
+function timeSection(item) {
+  const level = LEVELS[item.severity];
+  const from = +new Date(item.timestamp), to = item.expires ? +new Date(item.expires) : null, now = Date.now();
+  const lead = item.ended ? "No longer in the live feed" : isLater(item) ? `Starts ${shortTime(item.timestamp)}` : to ? (to > now ? `In force until ${shortTime(to)}` : `Ended ${shortTime(to)}`) : `Reported ${shortTime(item.timestamp)}`;
+  let bar = null;
+  if (to && to > from) {
+    const a = Math.min(from, now), span = Math.max(to, now) - a;
+    const at = (t) => `${(((t - a) / span) * 100).toFixed(1)}%`;
+    bar = h("div", { class: "when", "aria-hidden": "true" },
+      h("div", { class: "track" }, h("i", { style: `left:${at(from)};width:${(((to - from) / span) * 100).toFixed(1)}%` }), h("b", { style: `left:${at(now)}` })),
+      h("div", { class: "ends" }, h("span", {}, from < now ? shortTime(from) : "Now"), h("span", {}, shortTime(to))));
+  }
+  return h("section", { class: `section level ${item.severity}` },
+    h("p", { class: "act" }, h("span", { class: "chip" }, `${level.colour}: ${level.act}`), h("b", {}, lead)), bar);
+}
+
+/* ── Read aloud and share ── */
+let speaking = false;
+function hush() { if (speaking) { speaking = false; speechSynthesis.cancel(); } }
+function speechText(item, text) {
+  const g = guidanceFor(item);
+  return [`${item.title}.`, `${LEVELS[item.severity].colour} level. ${LEVELS[item.severity].act}.`,
+    `${isLater(item) ? "Starts" : "Started"} ${clock(item.timestamp)}${item.expires ? `, in force until ${clock(item.expires)}` : ""}.`,
+    text, "What to do.", ...g.dos, ...g.donts].join(" ");
+}
+function listen(item, text) {
+  if (speaking) { hush(); return render(); }
+  const u = new SpeechSynthesisUtterance(speechText(item, text));
+  u.lang = "en-IN";
+  u.rate = 0.95;
+  const mine = current;
+  u.onend = u.onerror = (e) => {
+    if (e.type === "error" && !["canceled", "interrupted"].includes(e.error)) toast("This device could not read the alert aloud.", { error: true });
+    if (!speaking) return;
+    speaking = false;
+    if (current === mine) render();
+  };
+  speechSynthesis.cancel();
+  speaking = true;
+  speechSynthesis.speak(u);
+  render();
+}
+/** Shares the agency's warning, never the AI drafts, and says where it is from. */
+function shareText(item) {
+  const names = [...new Set((item.sources?.length ? item.sources : [item.source]).map(sourceName))].join(", ");
+  const url = safeUrl(item.source_url);
+  return [`${LEVELS[item.severity].colour} (${LEVELS[item.severity].act}): ${item.title}`,
+    `${isLater(item) ? "Starts" : "Started"} ${clock(item.timestamp)}${item.expires ? `. In force until ${clock(item.expires)}` : ""}`,
+    item.source === "manual" ? "Unverified field report. Not an official warning." : `Source: ${names}`, url].filter(Boolean).join("\n");
+}
+async function share(item) {
+  const text = shareText(item);
+  if (navigator.share) {
+    try { return await navigator.share({ title: item.title, text }); } catch (e) { if (e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(text); toast("Alert copied. Paste it into a message."); } catch { toast("Sharing is not available in this browser.", { error: true }); }
+}
+
+function adviceSection(item, context) {
+  const g = guidanceFor(item);
+  const india = (item.country_code ?? context?.incident?.country_code) === "IN";
+  return section("What to do",
+    h("ul", { class: "do" }, g.dos.map((t) => h("li", {}, icon("check"), h("span", {}, t)))),
+    h("ul", { class: "do dont" }, g.donts.map((t) => h("li", {}, icon("x"), h("span", {}, t)))),
+    india ? h("div", { class: "calls" }, HELPLINES.map(([n, what]) => h("a", { href: `tel:${n}` }, icon("phone"), h("b", {}, n), h("span", {}, what))))
+      : h("p", { class: "small" }, "Call your local emergency number if you are in danger."),
+    h("p", { class: "small muted" }, "General advice", g.from && [", based on ", h("a", { href: g.from.url, target: "_blank", rel: "noopener noreferrer" }, g.from.name)], ". Instructions from local officials come first."));
 }
 
 function sourceSection(item, context) {
@@ -145,9 +237,11 @@ function sourceSection(item, context) {
     item.ended && h("p", { class: "note" }, "This incident has left the live feed. You are looking at the saved record."),
     body,
     long && h("button", { class: "link no-print", onclick: (e) => { e.target.textContent = body.classList.toggle("clamp") ? "Show all" : "Show less"; } }, "Show all"),
-    h("p", { class: "small muted" },
-      `${new Date(item.timestamp) > new Date() ? "Starts" : "Started"} ${clock(item.timestamp)}`, item.expires && `. In force until ${clock(item.expires)}`, ". ",
-      url && h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, "Open the original")));
+    h("div", { class: "row no-print" },
+      "speechSynthesis" in window && h("button", { class: "btn", id: "listen", onclick: () => listen(item, text) }, icon(speaking ? "square" : "volume-2"), speaking ? "Stop" : "Listen"),
+      h("button", { class: "btn", id: "share", onclick: () => share(item) }, icon("share-2"), "Share"),
+      url && h("a", { class: "btn", href: url, target: "_blank", rel: "noopener noreferrer" }, icon("external-link"), "Original"),
+      item.lat != null && h("button", { class: "btn small-only", id: "show-map", onclick: () => onShowMap() }, icon("map"), "Show on map")));
 }
 
 function factsSection(item, context, failed) {
@@ -183,8 +277,8 @@ function actionSection(item, pkg, run) {
       })));
   }
   const ai = state.system?.ai_configured !== false;
-  const button = h("button", { id: "analyse", class: `btn no-print ${pkg ? "" : "primary"}`, onclick: analyse, disabled: state.offline }, pkg ? "Analyse again" : "Analyse with AI agents");
-  if (pkg) return h("section", { class: "section no-print" }, h("div", { class: "row" }, button, h("button", { class: "btn", onclick: () => window.print() }, "Print or save PDF"), h("a", { class: "btn", href: `/incidents/${encodeURIComponent(current.id)}/cap.xml`, download: "" }, "Export CAP draft")),
+  const button = h("button", { id: "analyse", class: `btn no-print ${pkg ? "" : "primary"}`, onclick: analyse, disabled: state.offline }, icon("sparkles"), pkg ? "Analyse again" : "Analyse with AI agents");
+  if (pkg) return h("section", { class: "section no-print" }, h("div", { class: "row" }, button, h("button", { class: "btn", onclick: () => window.print() }, icon("printer"), "Print or save PDF"), h("a", { class: "btn", href: `/incidents/${encodeURIComponent(current.id)}/cap.xml`, download: "" }, icon("download"), "Export CAP draft")),
     pkg.review && h("p", { class: "small muted" }, "Analysing again replaces these drafts, and they will need a new review."));
   return section(null,
     run?.state === "failed" && h("p", { class: "note bad" }, "The last analysis did not finish. Try again; if it keeps failing, check the server log."),
@@ -257,7 +351,11 @@ function draftSection(pkg) {
     area, counter,
     pkg.agent_executions?.some((a) => a.agent === "alert-generator" && !a.success) &&
       h("p", { class: "note warn" }, "The AI writer was unavailable, so these drafts use a standard template. Edit them, or analyse again."),
+    translated?.problems?.length > 0 && h("p", { class: "note bad" }, `Do not use this translation as it is: ${translated.problems.join("; ")}.`),
     translated && h("p", { class: "note warn" }, "Machine translation. Have a fluent speaker check it before use."),
+    translated?.back?.[tab === "alert_sms" ? "sms" : "social"] && h("div", { id: "read-back" },
+      h("p", { class: "small muted" }, "Read back into English by a second model:"),
+      h("p", { lang: "en" }, translated.back[tab === "alert_sms" ? "sms" : "social"])),
     h("div", { class: "row no-print" },
       h("button", { class: "btn", onclick: async () => {
         try { await navigator.clipboard.writeText(area.value); toast("Draft copied"); } catch { area.select(); toast("Press Ctrl+C to copy"); }
@@ -278,7 +376,7 @@ async function translate(language) {
   toast(`Translating into ${state.system.languages[language]}`);
   try {
     const t = await api(`/incidents/${encodeURIComponent(mine.id)}/translate`, { method: "POST", body: { language } });
-    mine.pkg.translations = { ...mine.pkg.translations, [language]: { sms: t.sms, social: t.social } };
+    mine.pkg.translations = { ...mine.pkg.translations, [language]: t };
   } catch (e) {
     mine.language = "";
     toast(e.message, { error: true });
