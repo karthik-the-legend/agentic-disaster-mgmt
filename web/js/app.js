@@ -3,7 +3,7 @@ import { h, icon, patch, toast, ago, clock, span, cap } from "./ui.js";
 import { state, saved, on, emit, loadFeed, loadSystem, loadRecords, refreshNow, connect, distanceKm, isStale, dataTime } from "./store.js";
 import { nav, href, parse } from "./nav.js";
 import { RANK } from "./alerts.js";
-import { places, selectedPlace, selectPlace, checkPlaces, keyOf } from "./places.js";
+import { places, selectedPlace, selectPlace, checkPlaces, keyOf, assess } from "./places.js";
 import * as map from "./map.js";
 import * as drawer from "./drawer.js";
 import { openReport, reopenReport } from "./report.js";
@@ -180,17 +180,27 @@ on("offline", (off) => {
 });
 
 /* New alerts near a saved place */
-on("added", (ids) => {
-  const fresh = ids.map((id) => state.byId.get(id)).filter((i) => i && i.lat !== null);
+const fresh = new Map(); // id -> when it arrived. Kept a while, because an outline can follow the alert.
+function tellNew() {
   const hits = new Map();
-  for (const p of places()) for (const i of fresh) if (RANK[i.severity] >= RANK[p.min] && distanceKm(p.lat, p.lon, i.lat, i.lon) <= p.km) hits.set(i.id, [i, p]);
+  for (const [id, at] of fresh) if (Date.now() - at > 20 * 60000) fresh.delete(id);
+  for (const p of places()) {
+    const covered = new Set(assess(p).inside.map((r) => r.id));
+    for (const id of fresh.keys()) {
+      const i = state.byId.get(id);
+      if (i && RANK[i.severity] >= RANK[p.min] && (covered.has(id) || (i.lat !== null && distanceKm(p.lat, p.lon, i.lat, i.lon) <= p.km))) hits.set(id, [i, p]);
+    }
+  }
+  for (const id of hits.keys()) fresh.delete(id);
   for (const [i, p] of [...hits.values()].slice(0, 4)) {
     toast(`New near ${p.name}: ${i.title}`, { onclick: () => nav.openAlert(i.id) });
     if ("Notification" in window && Notification.permission === "granted") {
       navigator.serviceWorker?.ready.then((r) => r.showNotification(`New alert near ${p.name}`, { body: `${cap(i.title)}. Check official SACHET alerts.`, tag: i.id, icon: "/web/icons/icon-192.png", data: { id: encodeURIComponent(i.id) } }));
     }
   }
-});
+}
+on("added", (ids) => { for (const id of ids) fresh.set(id, Date.now()); tellNew(); });
+on("near", tellNew);
 
 /* Start */
 applyTheme();

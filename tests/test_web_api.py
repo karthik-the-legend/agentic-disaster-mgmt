@@ -301,6 +301,29 @@ def test_near_tells_covered_places_from_close_ones(client):
     assert c.get("/near?lat=95&lon=0").status_code == 422
 
 
+def test_near_uses_the_agencys_outline_when_there_is_one(client):
+    c, m = client
+    # Centre at Chennai, but the agency drew a box well to the west of it.
+    box = [[79.0, 12.5], [79.6, 12.5], [79.6, 13.5], [79.0, 13.5], [79.0, 12.5]]
+    m.feed.incidents = {"sachet-1": _incident(id="sachet-1", source="sachet")}
+    m.feed.updated_at = datetime.now(timezone.utc)
+
+    def row(lat, lon):
+        found = c.get(f"/near?lat={lat}&lon={lon}").json()["incidents"]
+        return next(({k: r[k] for k in ("inside", "official", "edge")} for r in found), None)
+
+    covered, no = {"inside": True, "edge": False}, {"inside": False, "edge": False}
+    assert row(13.05, 80.25) == {**covered, "official": False}  # no outline yet: the estimate
+    assert row(13.0, 79.3) == {**no, "official": False}
+    known = {"outline": {"type": "Polygon", "coordinates": [box]}, "outline_checked": True}
+    with patch.object(m.messages, "known", return_value=known):
+        assert row(13.0, 79.3) == {**covered, "official": True}
+        assert row(13.05, 80.25) == {**no, "official": True}
+        assert row(13.0, 79.61) == {"inside": True, "official": True, "edge": True}  # about 1 km outside
+        assert row(13.0, 79.65) == {**no, "official": True}  # about 5 km outside
+        assert c.get("/incidents/sachet-1/context").json()["zone_is_official"] is True
+
+
 def test_near_does_not_say_none_before_the_first_check(client):
     c, m = client
     m.feed.updated_at = None

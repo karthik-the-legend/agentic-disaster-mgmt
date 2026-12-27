@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import math
 import textwrap
 import mimetypes
 from contextlib import asynccontextmanager
@@ -715,29 +716,49 @@ async def refresh_feed():
     return {"added": len(change["added"]), "removed": len(change["removed"])}
 
 
+# A place this close to the agency's outline counts as covered. A town is wider than
+# its centre point, positions are rounded to about 1 km, and outlines are simplified.
+EDGE_KM = 2.0
+
+
+def _km_to_area(area, lat: float, lon: float) -> float:
+    """Distance to the nearest edge, 0 inside. Longitude is shrunk so degrees are equal."""
+    from shapely.affinity import scale
+    from shapely.geometry import Point
+
+    k = max(math.cos(math.radians(lat)), 0.01)
+    flat = scale(area, xfact=k, yfact=1, origin=(0, 0))
+    return min(flat.distance(Point((lon + turn) * k, lat)) for turn in (-360, 0, 360)) * 111.2
+
+
 def _near(lat: float, lon: float, incidents: list[IncidentReport]) -> list[dict]:
     """
-    Which warnings cover a place, and which are close. Official outlines are
-    exact; the rest are ADMS estimates, and are marked so.
+    Which warnings cover a place, and which are close. The agency's own outline
+    decides when ADMS has it. Otherwise the area is an ADMS estimate.
+    `edge` marks a place just outside an outline, which still counts as covered.
     """
     from shapely import contains_xy
     from shapely.geometry import shape
 
     out = []
     for incident in incidents:
-        if not incident.has_coordinates():
+        outline = _official_outline(incident)
+        if outline:
+            distance = _km_to_area(shape(outline), lat, lon)
+            inside, edge = distance <= EDGE_KM, 0 < distance <= EDGE_KM
+        elif incident.has_coordinates():
+            distance, edge = haversine_distance_km(lat, lon, incident.lat, incident.lon), False
+            if distance > 1500:
+                continue
+            done = _package_cache.get(incident.id) or {}
+            zone = shape(done.get("impact_zone_geojson") or zone_from_incident(incident)[0])
+            # Zones may run past +/-180 (see geo_utils.unwrap_longitude).
+            inside = any(contains_xy(zone, lon + turn, lat) for turn in (-360, 0, 360))
+        else:
             continue
-        distance = haversine_distance_km(lat, lon, incident.lat, incident.lon)
-        official = incident.official_area_geojson is not None
-        if distance > 1500:
-            continue
-        done = _package_cache.get(incident.id) or {}
-        zone = done.get("impact_zone_geojson") or zone_from_incident(incident)[0]
-        # Zones may run past +/-180 (see geo_utils.unwrap_longitude).
-        inside = any(contains_xy(shape(zone), lon + turn, lat) for turn in (-360, 0, 360))
         if inside or distance <= 300:
             out.append({
-                "id": incident.id, "inside": inside, "official": official,
+                "id": incident.id, "inside": inside, "official": outline is not None, "edge": edge,
                 "distance_km": round(distance),
             })
     return sorted(out, key=lambda r: (not r["inside"], r["distance_km"]))
@@ -771,12 +792,15 @@ async def get_incident_context(incident_id: str):
         # could give another size than the one the drafts were written for.
         done = _package_cache.get(incident_id) or {}
         zone, radius = done.get("impact_zone_geojson"), done.get("affected_radius_km")
+        official = incident.official_area_geojson is not None
         if not zone or not radius:
             zone, radius = zone_from_incident(incident)
+            if outline := _official_outline(incident):
+                zone, official = outline, True
         return {
             "zone": zone,
             "radius_km": radius,
-            "zone_is_official": incident.official_area_geojson is not None,
+            "zone_is_official": official,
             "population": population_in_zone(zone),
             "nearest_place": nearest_place(lat, lon),
             "facilities": find_nearest_resources(lat, lon, radius_km=min(radius, 100) + 30),

@@ -8,7 +8,7 @@ let list;
 function mount(root) {
   list = h("div", { class: "place-grid" });
   root.append(pageHead("My Places", "Home, family, a project site. Places are kept only in this browser."), card("Add a place", {}, placeForm()), list,
-    h("div", { class: "note warn" }, icon("info"), h("p", {}, "ADMS compares each place with an area it works out itself. For most Indian warnings that is a circle around the centre of the official area, so ADMS can miss places that are inside the official area. A missing warning here is not a sign of safety.")),
+    h("div", { class: "note warn" }, icon("info"), h("p", {}, "ADMS compares each place with the area the agency drew. When it has no outline, it uses a rougher estimate of its own, which can miss places that are covered. A missing warning here is not a sign of safety.")),
     disclaimer());
   draw();
 }

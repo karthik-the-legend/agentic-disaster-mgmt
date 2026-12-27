@@ -128,11 +128,11 @@ function drawFocus() {
     timeBar(i),
     h("dl", { class: "facts three" }, fact("Issued by", agency(i)), fact("Region", place(i)), fact("Source's severity", sourceSeverity(i) ?? h("span", { class: "muted" }, "Not supplied")),
       fact(t.label, when(t.at)), fact(later ? "Starts" : "In force from", when(i.timestamp)), fact("Expires", when(i.expires, "No end time supplied"))),
-    h("div", { class: "row" }, h("span", { class: "tag geo-estimate" }, icon("circle-help"), a.topOfficial ? "Matched to the source's area" : "Match estimated by ADMS"), i.geometry === "official" && !a.topOfficial ? h("span", { class: "tag geo-official" }, icon("shield-check"), "Agency outline on the map") : geometryTag(i.geometry)),
+    h("div", { class: "row" }, a.topOfficial ? h("span", { class: "tag geo-official" }, icon("shield-check"), a.topEdge ? "At the edge of the agency's area" : "Inside the agency's area") : h("span", { class: "tag geo-estimate" }, icon("circle-help"), "Match estimated by ADMS"), i.geometry === "official" && !a.topOfficial ? h("span", { class: "tag geo-official" }, icon("shield-check"), "Agency outline on the map") : geometryTag(i.geometry)),
     gap,
     h("div", { class: "row" }, h("button", { class: "btn primary", "data-id": i.id, onclick: () => nav.openAlert(i.id) }, "Full details", icon("arrow-right")), originalLink(i),
       a.inside.length > 1 && h("a", { href: href("places") }, `${a.inside.length - 1} more for ${p.name}`)),
-    h("p", { class: "muted small" }, `Read by ADMS ${ago(i.ingested_timestamp)}. Areas are estimates and can miss covered places.`));
+    h("p", { class: "muted small" }, `Read by ADMS ${ago(i.ingested_timestamp)}. ${a.topOfficial ? "Outlines are rough near their edges." : "This area is an estimate and can miss covered places."}`));
 }
 /** Only drawn when the source gave a valid start and end. */
 function timeBar(i) {

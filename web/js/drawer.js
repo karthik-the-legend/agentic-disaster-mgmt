@@ -4,7 +4,7 @@ import { LEVELS, HELPLINES, guidanceFor } from "./guidance.js";
 import { api, state, on } from "./store.js";
 import { nav, href } from "./nav.js";
 import { hazardName, level, phase, phaseText, issued, when, agency, place, geometryTag, GEOMETRY, disclaimer, skeleton } from "./alerts.js";
-import { selectedPlace } from "./places.js";
+import { selectedPlace, assess } from "./places.js";
 import * as map from "./map.js";
 
 const root = document.getElementById("drawer");
@@ -88,14 +88,14 @@ export function redraw() {
 }
 const block = (title, ...kids) => h("section", { class: "d-block" }, h("h2", {}, title), ...kids);
 
-/* The chosen place against the agency's own outline. ADMS's matching uses its
-   estimate, so the two can differ; when they do, say it plainly. */
+/* The chosen place against the agency's own outline. */
 function placeNote({ item, official }) {
   const p = selectedPlace(), outline = official?.outline;
   if (!p || !outline || phase(item) === "ended") return null;
-  const inside = inShape(outline, p.lon, p.lat);
-  return h("p", { class: `note ${inside ? "bad" : ""}` }, icon("map-pin"), inside
+  const inside = inShape(outline, p.lon, p.lat), edge = !inside && assess(p).inside.some((r) => r.id === item.id && r.edge);
+  return h("p", { class: `note ${inside || edge ? "bad" : ""}` }, icon("map-pin"), inside
     ? `The agency's own outline includes ${p.name}.`
+    : edge ? `${p.name} is at the edge of the agency's outline, so this warning may cover it.`
     : `The agency's outline, as drawn, does not include ${p.name}. Outlines are rough near their edges, so this does not mean there is no danger.`);
 }
 export function inShape(geometry, x, y) {
@@ -161,7 +161,7 @@ export function whereList({ item, context, official, weather, failed }) {
     near && row("Nearest town to the centre", near.name, `${num(Math.round(near.distance_km))} km away, ${near.country}`),
     w && row("Weather at the centre now", `${Math.round(w.temperature_c)}°C, ${w.condition.toLowerCase()}`, `Wind ${Math.round(w.wind_speed_kmh)} km/h, rain ${w.rainfall_1h_mm} mm`),
     pop && row(`People in towns inside ${mine ? "the ADMS circle" : "the area"}`, pop.places ? num(pop.population) : "None recorded", pop.places ? `${pop.largest.map((p) => p.name).join(", ")}${pop.places > pop.largest.length ? ` and ${num(pop.places - pop.largest.length)} more` : ""}. Scattered rural homes are not counted` : "No town in the GeoNames database falls inside it")),
-  mine && official?.outline && h("p", { class: "note warn" }, "ADMS checks your saved places against its circle, not against the agency's outline. The two differ, so ADMS can miss places the agency has included.")];
+  mine && official?.outline && h("p", { class: "note warn" }, "This circle is only used for planning. ADMS checks your saved places against the agency's own outline.")];
 }
 
 export function advice(item, context) {

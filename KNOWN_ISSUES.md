@@ -379,8 +379,9 @@ the mechanics.
   incidents, dashboard page weight becomes significant.
 
 ### Public advice and "Is my area affected?"
-- Most warning areas are ADMS estimates (a circle around the named districts),
-  so a place near the edge can be wrongly included or missed.
+- Places are matched to the agency's own outline when ADMS has it, with 2 km
+  of margin. Until an outline has been read, or when there is none, ADMS uses
+  its own estimate, which can wrongly include or miss a place.
 - Advice for floods, earthquakes, landslides, heat, rain, cold, cyclones and
   tsunamis is condensed from IMD and NDMA material. Avalanche, fire, volcano,
   drought, fog and thunderstorm advice is general and cites no source. Have a

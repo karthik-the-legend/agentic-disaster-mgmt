@@ -49,7 +49,7 @@ export function assess(p) {
     kind: inside.length ? "covered" : gap ? "unknown" : "none", gap, at: hit.at, inside,
     // The worst warning leads, even when a milder one is already in force: a
     // red warning for tonight must not hide behind today's yellow.
-    top: inside[0]?.item, topOfficial: inside[0]?.official,
+    top: inside[0]?.item, topOfficial: inside[0]?.official, topEdge: inside[0]?.edge,
     active: inside.filter((r) => phase(r.item) === "active"), upcoming: inside.filter((r) => phase(r.item) === "upcoming"),
     nearest: rows.find((r) => !r.inside), unsupported: p.country && !["India", "United States"].includes(p.country),
   };
@@ -58,7 +58,7 @@ export function assess(p) {
 export function coverageText(a) {
   if (a.kind === "loading") return "Checking the available warnings.";
   if (a.kind === "unknown") return "Coverage cannot be determined from available data.";
-  if (a.kind === "covered") return a.topOfficial ? "An available warning may cover this location." : "An available warning may cover this location. ADMS estimates possible coverage.";
+  if (a.kind === "covered") return a.topEdge ? "This place is at the edge of the area the agency drew, so the warning may cover it." : a.topOfficial ? "This place is inside the area the agency drew for this warning." : "An available warning may cover this location. ADMS estimates possible coverage.";
   return "No available warning was matched to this location. That does not mean there is no danger.";
 }
 

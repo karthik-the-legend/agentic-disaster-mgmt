@@ -5,7 +5,7 @@ The list feed carries one line of text and a centre point. The alert's own CAP
 file also has the English and local wording, the agency's instruction, its own
 severity words and the outline it drew. These are shown exactly as published.
 
-Nothing here changes which places ADMS counts as covered (see api.main._near).
+The outline also decides which places ADMS counts as covered (see api.main._near).
 """
 
 import logging
@@ -26,7 +26,7 @@ OUTLINE_URL = "https://sachet.ndma.gov.in/cap_public_website/FetchPolygonXMLFile
 NS = "{urn:oasis:names:tc:emergency:cap:1.2}"
 MAX_BYTES = 5_000_000
 # Outlines run to tens of thousands of points. About 100 m of tolerance keeps
-# the shape and makes it light enough to draw; it is for the map only.
+# the shape and makes it light enough to draw and to compare places with.
 SIMPLIFY_DEG = 0.001
 
 

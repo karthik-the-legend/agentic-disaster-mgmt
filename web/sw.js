@@ -1,5 +1,5 @@
 // Keeps the app opening, with its last known data, when the network is down.
-const SHELL = "adms-shell-v5";
+const SHELL = "adms-shell-v6";
 const DATA = "adms-data-v1";
 const FILES = [
   "/", "/web/css/app.css", "/web/css/tokens.css", "/web/css/views.css", "/web/manifest.webmanifest",
