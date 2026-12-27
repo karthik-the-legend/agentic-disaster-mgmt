@@ -1,8 +1,8 @@
 // Server access, live updates, and settings kept in this browser.
 
 export const state = {
-  incidents: [], byId: new Map(), runs: new Map(), system: null,
-  updatedAt: null, offline: false, selected: null,
+  records: [], incidents: [], byId: new Map(), runs: new Map(), system: null,
+  updatedAt: null, offline: false, refreshing: false,
 };
 
 export const saved = {
@@ -31,7 +31,7 @@ export async function api(path, { method = "GET", body } = {}) {
   setOffline(res.headers.has("X-From-Cache"));
   if (!res.ok) {
     const detail = (await res.json().catch(() => ({}))).detail;
-    if (res.status === 401) throw new ApiError("This server needs an access key. Add it on the System tab.", 401);
+    if (res.status === 401) throw new ApiError("This server needs an access key. Add it in Settings.", 401);
     if (res.status === 429) throw new ApiError("Too many requests in the last minute. Wait a moment, then try again.", 429);
     throw new ApiError(typeof detail === "string" ? detail : "That did not work. Check the details and try again.", res.status);
   }
@@ -58,7 +58,33 @@ export async function loadFeed() {
 
 export async function loadSystem() {
   state.system = await api("/sources");
+  state.refreshing = state.system.refreshing;
   emit("system");
+}
+
+/** When a source last gave data. A check in which every source failed brings none. */
+export function dataTime() {
+  const times = (state.system?.sources ?? []).map((s) => s.last_success).filter(Boolean);
+  return times.length ? times.reduce((a, b) => (new Date(a) > new Date(b) ? a : b)) : state.updatedAt;
+}
+/** The last check is so old that the list must not be read as current. */
+export function isStale() {
+  if (state.offline) return true;
+  const at = dataTime();
+  if (!at) return false;
+  return Date.now() - new Date(at) > 3000 * (state.system?.interval_s ?? 300);
+}
+function setRefreshing(value) {
+  state.refreshing = value;
+  emit("refreshing", value);
+}
+export async function refreshNow() {
+  setRefreshing(true);
+  try {
+    const change = await api("/feed/refresh", { method: "POST" });
+    await Promise.all([loadFeed(), loadSystem()]);
+    return change;
+  } finally { setRefreshing(false); }
 }
 
 let retry = 0;
@@ -73,7 +99,12 @@ export function connect() {
     const msg = JSON.parse(data);
     if (msg.type === "feed_updated") {
       await Promise.all([loadFeed(), loadSystem()]).catch(() => {});
+      setRefreshing(false);
       emit("added", msg.data.added);
+    } else if (msg.type === "refresh_started") {
+      setRefreshing(true);
+    } else if (msg.type === "outlines_updated") {
+      loadFeed().catch(() => {});
     } else if (msg.type === "run") {
       state.runs.set(msg.data.incident_id, msg.data);
       emit("run", msg.data);
@@ -84,6 +115,7 @@ export function connect() {
     }
   };
   ws.onclose = () => {
+    state.refreshing = false;
     setTimeout(connect, Math.min(30000, 1000 * 2 ** retry++));
     if (retry > 1) loadFeed().catch(() => {});
   };
@@ -94,4 +126,10 @@ export function distanceKm(aLat, aLon, bLat, bLon) {
   const s = Math.sin(((bLat - aLat) * r) / 2) ** 2
     + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(((bLon - aLon) * r) / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(s));
+}
+
+/** Incidents the agents have worked on, newest first. */
+export async function loadRecords() {
+  state.records = (await api("/incidents?limit=300")).incidents.map((r) => ({ ...r, severity: r.final_severity ?? r.severity }));
+  emit("records");
 }

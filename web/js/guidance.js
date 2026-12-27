@@ -1,13 +1,13 @@
-// What a colour asks of people, and what to do for each hazard. Written in
+// The four warning levels, and general advice for each hazard. Written in
 // short plain sentences from official Indian advice, and kept in the app so
 // it still opens with no network.
 
-/** The India Meteorological Department's four colours and what they ask for. */
+/** ADMS's own four levels. They are not official; the source's wording is shown beside them. */
 export const LEVELS = {
-  critical: { colour: "Red", act: "Take action" },
-  high: { colour: "Orange", act: "Be prepared" },
-  medium: { colour: "Yellow", act: "Stay updated" },
-  low: { colour: "Green", act: "Stay aware" },
+  critical: { colour: "Red", name: "Severe" },
+  high: { colour: "Orange", name: "High" },
+  medium: { colour: "Yellow", name: "Moderate" },
+  low: { colour: "Green", name: "Low" },
 };
 
 const IMD = { name: "IMD and NDMA do's and don'ts", url: "https://mausam.imd.gov.in/srinagar/img/dos_donts.pdf" };
@@ -35,6 +35,11 @@ const WEATHER = [
   [/rain|shower/i, { from: IMD, dos: ["Keep away from streams, drains and low-lying roads.", "Move valuables and papers to a higher place.", "Be ready to go to higher ground."], donts: ["Do not walk or drive through moving water.", "Do not touch fallen wires."] }],
   [/./, { dos: ["Stay indoors, away from windows.", "Tie down or bring in anything loose.", "Keep a torch and charged phone ready."], donts: ["Do not shelter under trees or hoardings.", "Do not touch fallen wires."] }],
 ];
+
+/** The kinds of severe weather that have their own advice. */
+export const WEATHER_KINDS = [["Fog", 0], ["Thunderstorm, lightning and hail", 1], ["Snow, cold and frost", 2], ["Heavy rain", 3], ["Wind and other weather", 4]]
+  .map(([label, n]) => ({ label, guide: WEATHER[n][1] }));
+export const guideOf = (type) => GUIDE[type];
 
 export function guidanceFor(item) {
   if (item.disaster_type === "storm") return WEATHER.find(([re]) => re.test(item.title))[1];

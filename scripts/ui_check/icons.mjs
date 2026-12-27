@@ -2,7 +2,7 @@
 import fs from "node:fs";
 
 const NAMES = ["x", "sun", "moon", "map", "triangle-alert", "clipboard-check", "map-pin", "activity", "locate-fixed", "cloud-rain",
-  "volume-2", "square", "share-2", "phone", "external-link", "arrow-left", "printer", "download", "sparkles", "check"];
+  "volume-2", "square", "share-2", "phone", "external-link", "arrow-left", "printer", "download", "sparkles", "check", "layout-dashboard", "arrow-right", "arrow-up-right", "arrow-left-right", "chart-column", "shield-check", "siren", "bot", "history", "database", "settings", "info", "panel-left", "refresh-cw", "clock", "search", "layers", "list", "wifi-off", "pencil", "languages", "plus", "trash-2", "chevron-down", "monitor", "globe", "ellipsis", "truck", "circle-help", "filter"];
 const VERSION = "1.96.0"; // pinned; the package has thousands of files and we need these few
 const out = await Promise.all(NAMES.map(async (name) => {
   const res = await fetch(`https://unpkg.com/lucide-static@${VERSION}/icons/${name}.svg`);

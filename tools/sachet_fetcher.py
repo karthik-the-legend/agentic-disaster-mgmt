@@ -84,6 +84,9 @@ class SachetFetcher:
                     f"Certainty: {alert.get('severity_level', 'unknown')}."
                 ).strip(),
                 country_code="IN",
+                source_severity=" / ".join(
+                    filter(None, [(alert.get("severity") or "").strip(), (alert.get("severity_color") or "").strip()])
+                ) or None,
                 source_url=self.ALERT_URL.format(alert["identifier"]),
                 metrics=metrics,
             )

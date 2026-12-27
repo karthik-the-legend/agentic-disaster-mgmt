@@ -68,7 +68,7 @@ export const SEVERITIES = ["critical", "high", "medium", "low"];
 export const HAZARDS = {
   flood: "Flood", earthquake: "Earthquake", fire: "Fire", cyclone: "Cyclone", tsunami: "Tsunami",
   landslide: "Landslide", avalanche: "Avalanche", storm: "Severe weather", volcano: "Volcano",
-  heatwave: "Heatwave", drought: "Drought", unknown: "Unidentified",
+  heatwave: "Heatwave", drought: "Drought", unknown: "Unidentified hazard",
 };
 export const SOURCES = {
   sachet: "NDMA SACHET", usgs: "USGS", gdacs: "GDACS", nws: "US NWS", eonet: "NASA EONET",
@@ -111,4 +111,36 @@ export function toast(message, { error = false, onclick } = {}) {
   const el = h(onclick ? "button" : "div", { class: `toast${error ? " error" : ""}`, onclick: onclick && (() => { onclick(); el.remove(); }) }, message);
   document.getElementById("toasts").append(el);
   setTimeout(() => el.remove(), onclick ? 12000 : 5000);
+}
+
+/** "2 days 4 h", "5 h 20 min", "12 min" */
+export function span(ms) {
+  const min = Math.max(1, Math.round(ms / 60000)), d = Math.floor(min / 1440), hr = Math.floor((min % 1440) / 60);
+  if (d) return `${d} day${d > 1 ? "s" : ""}${hr ? ` ${hr} h` : ""}`;
+  return hr ? `${hr} h${min % 60 ? ` ${min % 60} min` : ""}` : `${min} min`;
+}
+
+/** A question before something that cannot be taken back. Resolves to true or false. */
+export function confirmBox({ title, text, yes, danger }) {
+  return new Promise((done) => {
+    const box = h("dialog", { class: "ask", "aria-labelledby": "ask-title" },
+      h("h1", { id: "ask-title" }, title), [].concat(text).map((t) => h("p", {}, t)),
+      h("div", { class: "row end" }, h("button", { class: "btn", onclick: () => box.close() }, "Cancel"),
+        h("button", { class: `btn ${danger ? "danger" : "primary"}`, onclick: () => box.close("yes") }, yes)));
+    box.addEventListener("close", () => { box.remove(); done(box.returnValue === "yes"); });
+    document.body.append(box);
+    box.showModal();
+  });
+}
+
+/** Redraws part of a page without losing focus, open folds or what is being typed. */
+export function patch(el, ...kids) {
+  if (!el) return;
+  const now = document.activeElement, inside = now && el.contains(now);
+  if (inside && now.matches("input:not([type=checkbox]),textarea,select")) return;
+  const key = inside && (now.id ? `#${CSS.escape(now.id)}` : now.dataset.id ? `[data-id="${CSS.escape(now.dataset.id)}"]` : now.dataset.key ? `[data-key="${CSS.escape(now.dataset.key)}"]` : now.dataset.value ? `[data-value="${CSS.escape(now.dataset.value)}"]` : null);
+  const open = new Set([...el.querySelectorAll("details[open]>summary")].map((s) => s.textContent));
+  el.replaceChildren(...kids.flat(4).filter((c) => c !== null && c !== undefined && c !== false));
+  for (const s of el.querySelectorAll("details>summary")) if (open.has(s.textContent)) s.parentElement.open = true;
+  if (key) el.querySelector(key)?.focus({ preventScroll: true });
 }

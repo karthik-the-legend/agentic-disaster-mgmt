@@ -2,7 +2,7 @@
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Tests](https://img.shields.io/badge/tests-205%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-206%20passing-brightgreen)
 
 ADMS shows current disaster alerts for India and the world on one live map.
 Open an incident and AI agents summarise it, suggest resources and draft the
@@ -11,11 +11,11 @@ the drafts.
 
 **It supports decisions and never sends an alert.** Every output is a draft.
 
-![Live map with an analysed incident](screenshots/app-live.png)
+![Dashboard](screenshots/app-dashboard.png)
 
-| Dark theme, world view | Phone |
+| An alert, with what to do | Phone |
 |---|---|
-| ![World view](screenshots/app-world-dark.png) | <img src="screenshots/app-phone.png" alt="Phone layout" width="220"> |
+| ![An open alert](screenshots/app-live.png) | <img src="screenshots/app-phone.png" alt="Phone layout" width="220"> |
 
 ## Start it
 
@@ -51,6 +51,9 @@ For hospitals near an incident, run `python scripts/download_hospitals.py` once
 
 ## What it does
 
+- **Dashboard**: a warning flow from severity to hazard, the time left on the worst
+  warning for your place, what starts next, and the state of each source.
+  Colour is used only for severity.
 - **Is my area affected?** Enter a town and the first thing on screen is the
   answer: the worst warning that may cover it, and when it starts or ends.
 - **What to do**: each alert says what its colour asks of you, gives short do's
@@ -138,6 +141,9 @@ incident → locate → summarise + classify → zone, weather, population
 ```
 
 - `web/` is plain JavaScript modules with MapLibre GL. There is no build step.
+- `site/` is the public website. It borrows its styles, drawings and advice from
+  `web/`. See it at http://localhost:8000/site/, or publish the repository root with
+  GitHub Pages and open `/site/`.
 - `tools/live_feed.py` polls the sources. Polling never uses AI quota.
 - `agents/coordinator.py` runs the agents. If one fails, its step falls back to
   a labelled baseline and the rest continue.
@@ -185,7 +191,7 @@ class CyclonePlugin(DisasterPlugin):
 ## 🧪 Tests
 
 ```bash
-python -m pytest tests -q       # 205 tests, no network needed
+python -m pytest tests -q       # 206 tests, no network needed
 
 # With the app running: every view in light, dark and phone sizes, checked for
 # script errors, sideways scrolling and accessibility (axe-core). Needs Chrome.
@@ -199,6 +205,6 @@ The original Streamlit dashboard is still in `ui/dashboard.py`
 
 ## 📄 License
 
-MIT. See [LICENSE](LICENSE). MapLibre GL and the Barlow fonts keep their own
+MIT. See [LICENSE](LICENSE). MapLibre GL and the Archivo font keep their own
 licences in `web/vendor` and `web/fonts`. Icons are from
 [Lucide](https://lucide.dev) (ISC).

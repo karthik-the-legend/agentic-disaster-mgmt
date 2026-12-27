@@ -13,6 +13,7 @@ GeoNames data is CC BY 4.0 (geonames.org).
 import logging
 import re
 import threading
+import time
 from functools import lru_cache
 
 import numpy as np
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _index = None
+_retry_at = 0.0
 EARTH_RADIUS_KM = 6371.0
 
 
@@ -34,6 +36,7 @@ class _Index:
         cities.sort(key=lambda c: -c["population"])
         self.names = [c["name"] for c in cities]
         self.countries = [c["countrycode"] for c in cities]
+        self.admin1 = [c.get("admin1code", "") for c in cities]
         self.country_names = {k: v["name"] for k, v in gc.get_countries().items()}
         self.population = np.array([c["population"] for c in cities], dtype=np.int64)
         self.lat = np.array([c["latitude"] for c in cities], dtype=np.float64)
@@ -56,18 +59,19 @@ class _Index:
 
 
 def _get() -> _Index | None:
-    """Load once. None if the package is missing, so callers can degrade."""
-    global _index
-    if _index is None:
+    """Load once. None if it cannot be loaded, so callers can degrade. A failure, such as
+    a computer short of memory, is tried again after a minute instead of lasting."""
+    global _index, _retry_at
+    if _index is None and time.monotonic() >= _retry_at:
         with _lock:
-            if _index is None:
+            if _index is None and time.monotonic() >= _retry_at:
                 try:
                     _index = _Index()
                     logger.info(f"Gazetteer ready: {len(_index.names)} places")
                 except Exception as e:
                     logger.warning(f"Gazetteer unavailable: {e}")
-                    _index = False
-    return _index or None
+                    _retry_at = time.monotonic() + 60
+    return _index
 
 
 @lru_cache(maxsize=4096)
@@ -83,6 +87,7 @@ def nearest_place(lat: float, lon: float) -> dict | None:
         "country_code": idx.countries[i],
         "country": idx.country_names.get(idx.countries[i], idx.countries[i]),
         "population": int(idx.population[i]),
+        "admin1": idx.admin1[i],
         "distance_km": round(float(d[i]), 1),
     }
 
@@ -91,6 +96,27 @@ def country_at(lat: float, lon: float, max_km: float = 150.0) -> str | None:
     """Country of the nearest place, or None far offshore. Approximate near borders."""
     p = nearest_place(round(lat, 3), round(lon, 3))
     return p["country_code"] if p and p["distance_km"] <= max_km else None
+
+
+# GeoNames' codes for India's states and union territories.
+INDIA_STATES = {
+    "01": "Andaman and Nicobar Islands", "02": "Andhra Pradesh", "03": "Assam", "05": "Chandigarh",
+    "07": "Delhi", "09": "Gujarat", "10": "Haryana", "11": "Himachal Pradesh", "12": "Jammu and Kashmir",
+    "13": "Kerala", "14": "Lakshadweep", "16": "Maharashtra", "17": "Manipur", "18": "Meghalaya",
+    "19": "Karnataka", "20": "Nagaland", "21": "Odisha", "22": "Puducherry", "23": "Punjab",
+    "24": "Rajasthan", "25": "Tamil Nadu", "26": "Tripura", "28": "West Bengal", "29": "Sikkim",
+    "30": "Arunachal Pradesh", "31": "Mizoram", "33": "Goa", "34": "Bihar", "35": "Madhya Pradesh",
+    "36": "Uttar Pradesh", "37": "Chhattisgarh", "38": "Jharkhand", "39": "Uttarakhand",
+    "40": "Telangana", "41": "Ladakh", "52": "Dadra and Nagar Haveli and Daman and Diu",
+}
+
+
+def state_at(lat: float, lon: float) -> str | None:
+    """Indian state of the nearest town. Approximate near borders; None outside India."""
+    p = nearest_place(round(lat, 3), round(lon, 3))
+    if not p or p["country_code"] != "IN" or p["distance_km"] > 150:
+        return None
+    return INDIA_STATES.get(p["admin1"])
 
 
 def population_in_zone(zone_geojson: dict) -> dict | None:

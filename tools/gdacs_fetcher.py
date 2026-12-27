@@ -82,6 +82,7 @@ class GDACSFetcher:
                 ),
                 source_url=(p.get("url") or {}).get("report"),
                 metrics=metrics,
+                source_severity=f"{p['alertlevel']} alert",
             )
             incident.apply_source_reliability()
             return incident

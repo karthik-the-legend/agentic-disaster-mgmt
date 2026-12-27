@@ -1,0 +1,89 @@
+{
+ "taken": "2026-12-25T07:18:22.526764+00:00",
+ "rows": [
+  {
+   "type": "avalanche",
+   "severity": "critical",
+   "india": true,
+   "count": 3
+  },
+  {
+   "type": "avalanche",
+   "severity": "high",
+   "india": true,
+   "count": 2
+  },
+  {
+   "type": "avalanche",
+   "severity": "medium",
+   "india": true,
+   "count": 1
+  },
+  {
+   "type": "cyclone",
+   "severity": "medium",
+   "india": false,
+   "count": 1
+  },
+  {
+   "type": "drought",
+   "severity": "low",
+   "india": false,
+   "count": 1
+  },
+  {
+   "type": "earthquake",
+   "severity": "low",
+   "india": false,
+   "count": 48
+  },
+  {
+   "type": "earthquake",
+   "severity": "medium",
+   "india": false,
+   "count": 6
+  },
+  {
+   "type": "fire",
+   "severity": "high",
+   "india": true,
+   "count": 3
+  },
+  {
+   "type": "flood",
+   "severity": "high",
+   "india": false,
+   "count": 144
+  },
+  {
+   "type": "flood",
+   "severity": "low",
+   "india": false,
+   "count": 6
+  },
+  {
+   "type": "flood",
+   "severity": "medium",
+   "india": true,
+   "count": 1
+  },
+  {
+   "type": "storm",
+   "severity": "critical",
+   "india": true,
+   "count": 3
+  },
+  {
+   "type": "storm",
+   "severity": "high",
+   "india": true,
+   "count": 1
+  },
+  {
+   "type": "storm",
+   "severity": "medium",
+   "india": true,
+   "count": 4
+  }
+ ]
+}

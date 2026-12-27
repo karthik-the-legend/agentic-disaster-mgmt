@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADMS: understand disaster warnings</title>
+<meta name="description" content="ADMS brings published disaster alerts together and estimates whether your town may be covered. Free, open source, and runs on your own computer. Not an official warning service.">
+<meta name="theme-color" content="#f3f5f7">
+<meta property="og:title" content="Understand disaster warnings. See where they may matter.">
+<meta property="og:description" content="Published disaster alerts on one screen, on your own computer. Not an official warning service.">
+<meta property="og:type" content="website">
+<link rel="icon" href="../web/icons/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../web/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../web/css/tokens.css">
+<link rel="stylesheet" href="flow.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<aside class="notice" aria-label="Important"><b>Not an official warning service.</b> Nothing on this page is live. For current warnings in India use <a href="https://sachet.ndma.gov.in/">SACHET</a>. In an emergency call <a href="tel:112">112</a>.</aside>
+<header class="top">
+  <a class="brand" href="#main"><img src="../web/icons/icon.svg" alt="" width="28" height="28">ADMS</a>
+  <nav aria-label="Page"><a href="#demo">Demo</a><a href="#hazards">Hazards</a><a href="#teams">Response teams</a><a href="#limits">Limits</a></nav>
+  <a class="btn" href="#get">Download</a>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="ask">
+      <h1>Understand disaster warnings. See where they may matter.</h1>
+      <p class="lead">ADMS brings published disaster alerts together and estimates whether your town may be covered.</p>
+      <div class="row"><a class="btn primary" href="#demo">Explore the Demo</a><a class="btn" href="#get">Download ADMS</a></div>
+      <p class="muted">Free and open source. It runs on your own computer, with no account.</p>
+    </div>
+    <article class="tile sample critical" aria-labelledby="sample-title">
+      <p class="stamp">Sample from 24 December 2026. This warning has ended.</p>
+      <div class="sample-head"><span class="mark" id="sample-mark"></span><div><h2 id="sample-title">Avalanche: Kupwara district</h2><p class="muted">Issued by Jammu and Kashmir SDMA</p></div></div>
+      <div class="told"><h3>What the agency said to do</h3><p>Suspend all movement. Evacuate from all settlements near avalanche path.</p></div>
+      <div><h3>Original message</h3><blockquote>Avalanche with high danger level is likely to occur above 2200 meters over Kupwara in next 24 hours.</blockquote></div>
+      <dl>
+        <div><dt>ADMS level</dt><dd><i></i>Red, severe</dd></div>
+        <div><dt>Severity in the source's words</dt><dd>HIGH / red</dd></div>
+        <div><dt>Issued</dt><dd>24 Dec, 3:47 pm IST</dd></div>
+        <div><dt>In force</dt><dd>24 Dec, 5:30 pm to 25 Dec, 5:30 pm IST</dd></div>
+      </dl>
+    </article>
+  </section>
+
+  <figure class="shot">
+    <img src="img/overview.webp" width="1440" height="900" alt="The ADMS Overview: cards for active alerts, data sources and saved places, then charts of the main hazards, the alert levels and the last seven days.">
+    <figcaption id="shot-note">The Overview in ADMS, recorded 27 December 2026.</figcaption>
+  </figure>
+
+  <section class="band" id="demo">
+    <div class="intro">
+      <h2>One day of alerts, sorted</h2>
+      <p>These are the alerts ADMS had read on 25 December 2026. Ribbons run from severity to hazard, and a wider ribbon means more alerts. Switch a hazard off to set it aside.</p>
+    </div>
+    <div class="tile">
+      <div class="tile-head"><p class="stamp" id="taken">Historical snapshot, not live</p>
+        <div class="seg" role="group" aria-label="Region"><button data-region="IN" aria-pressed="true">India</button><button data-region="ALL" aria-pressed="false">World</button></div></div>
+      <div class="flow" id="flow"><p class="muted">The diagram needs JavaScript.</p></div>
+    </div>
+    <p class="muted">Sources: <a href="https://sachet.ndma.gov.in/">NDMA SACHET</a>, <a href="https://earthquake.usgs.gov">USGS</a>, <a href="https://www.gdacs.org">GDACS</a>, <a href="https://www.weather.gov">US National Weather Service</a> and <a href="https://eonet.gsfc.nasa.gov">NASA EONET</a>. While ADMS is open it reads them every five minutes.</p>
+  </section>
+
+  <section class="band split" id="levels">
+    <div class="intro">
+      <h2>Four colours, and the source's own words</h2>
+      <p>Agencies grade warnings differently. ADMS sorts them into four levels so they fit in one list. The levels belong to ADMS and are not official, so the source's own severity is always shown beside them.</p>
+    </div>
+    <ul class="levels" id="level-list"></ul>
+  </section>
+
+  <section class="band split">
+    <div class="intro">
+      <h2>An outline and a guess should not look alike</h2>
+      <p>Some agencies publish the exact area of a warning. Others give only a point. ADMS draws the two differently, and says which one you are looking at.</p>
+    </div>
+    <ul class="areas">
+      <li><svg viewBox="0 0 120 80" aria-hidden="true"><path class="solid" d="M18 50 30 20l28-8 34 12 12 26-22 18-38 2z"/></svg><div><h3>Source-issued area</h3><p>Solid edge. The agency drew it.</p></div></li>
+      <li><svg viewBox="0 0 120 80" aria-hidden="true"><defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v7" stroke="var(--high)" stroke-width="2"/></pattern></defs><circle class="guess" cx="60" cy="40" r="32"/></svg><div><h3>ADMS-estimated area</h3><p>Dashed and hatched. ADMS worked it out and it can be wrong.</p></div></li>
+      <li><svg viewBox="0 0 120 80" aria-hidden="true"><circle class="point" cx="60" cy="40" r="8"/></svg><div><h3>Point location only</h3><p>A single marker. The source gave no area.</p></div></li>
+    </ul>
+  </section>
+
+  <section class="band" id="hazards">
+    <div class="intro">
+      <h2>General advice for 12 kinds of hazard</h2>
+      <p>Choose one to read what ADMS says about it. This is education, not an instruction for a specific warning.</p>
+    </div>
+    <div class="guide">
+      <div class="pick" id="kinds" role="group" aria-label="Hazard"></div>
+      <div class="tile answer" id="answer" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="band" id="teams">
+    <div class="intro">
+      <h2>For response teams: AI drafts, a person decides</h2>
+      <p>AI writes the first version of the paperwork. A named person checks it, edits it, and approves or rejects it. An approved draft still goes nowhere, because ADMS has no way to send a public alert.</p>
+    </div>
+    <ol class="steps">
+      <li><b>Incident</b><span>An alert or a field report</span></li>
+      <li class="by-ai"><b>Summary</b><span>What is known and what is missing</span></li>
+      <li class="by-ai"><b>Resources</b><span>Suggestions, not deployments</span></li>
+      <li class="by-ai"><b>Drafts</b><span>SMS, social post, official report</span></li>
+      <li class="by-ai"><b>Translation</b><span>12 Indian languages, read back</span></li>
+      <li class="by-person"><b>Decision</b><span>A named person, on the record</span></li>
+    </ol>
+    <p class="muted key"><i class="by-ai"></i>Written by AI <i class="by-person"></i>Decided by a person</p>
+    <figure class="shot">
+      <img src="img/response.webp" width="1440" height="900" loading="lazy" alt="The Response Centre with an avalanche incident open. The agency's instruction and original message come first, and the approve and reject buttons sit beside them.">
+      <figcaption>The Response Centre, recorded 27 December 2026.</figcaption>
+    </figure>
+  </section>
+
+  <section class="band">
+    <div class="intro">
+      <h2>A translation is read back before anyone trusts it</h2>
+      <p>A second AI model turns each translation back into English so you can spot a changed word. That catches some mistakes. It does not prove the translation is right, so a fluent speaker must still check it.</p>
+    </div>
+    <div class="tile">
+      <p class="stamp">Recorded AI output, 26 December 2026. Not checked by a Hindi speaker. Do not use it.</p>
+      <div class="tr">
+        <div><h3>English draft</h3><p class="tag">AI-generated draft</p><p>AVALANCHE - Jammu &amp; Kashmir <mark>CRITICAL.</mark> Avoid areas above 2200m in Doda, Ganderbal, Kishtwar, Kupwara, <mark>Poonch,</mark> Rajouri, <mark>Ramban.</mark> Helpline 1078</p></div>
+        <div><h3>Hindi</h3><p class="tag">AI-generated translation</p><p lang="hi">हिमस्खलन - जम्मू &amp; कश्मीर गंभीर। डोडा, गैंडरबल, किष्टवार, कुपवाड़ा, पूंच, राजौरी, रामबन में 2200m से ऊपर के क्षेत्रों से बचें। हेल्पलाइन 1078</p></div>
+        <div><h3>Read back into English</h3><p class="tag">Back-translation check</p><p>Avalanche - Jammu &amp; Kashmir <mark>serious.</mark> Doda, Ganderbal, Kishtwar, Kupwara, <mark>Punch,</mark> Rajouri, <mark>Ramaban</mark> in above 2200m areas avoid. Helpline 1078</p></div>
+      </div>
+      <p class="need">Human language review required</p>
+    </div>
+  </section>
+
+  <section class="band split" id="limits">
+    <div class="intro">
+      <h2>What ADMS cannot do</h2>
+      <p>Read this before you rely on it.</p>
+    </div>
+    <ul class="limits">
+      <li><b>It can miss your town.</b> It compares places with an area it estimates, which can be smaller than the official one.</li>
+      <li><b>It cannot rule out danger.</b> No matching warning only means ADMS did not find one.</li>
+      <li><b>It can be late.</b> Sources can fail or publish late, and nothing is checked while ADMS is closed or offline.</li>
+      <li><b>It does not issue or send warnings.</b> NDMA, IMD and the other sources do not run it or approve it.</li>
+    </ul>
+  </section>
+
+  <section class="band split" id="get">
+    <div class="intro">
+      <h2>Run it on your own computer</h2>
+      <p>The map, the alerts and the safety information need no keys. The AI steps need a free <a href="https://console.groq.com">Groq key</a>, and send the alert or report text to Groq.</p>
+      <div class="row"><a class="btn primary" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt/archive/refs/heads/main.zip">Download ADMS (ZIP)</a><a class="btn" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt">View the source</a></div>
+    </div>
+    <div class="tile">
+      <h3>Windows</h3>
+      <ol class="how"><li>Install <a href="https://www.python.org/downloads/">Python 3.11</a>.</li><li>Unzip the download and double-click <b>Start ADMS.bat</b>. The first run takes several minutes.</li></ol>
+      <h3>macOS and Linux</h3>
+      <pre tabindex="0" role="region" aria-label="Commands for macOS and Linux"><code>python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python run_app.py</code></pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>ADMS is not an official warning service. Its warning areas are mostly estimates, so it can miss places that are covered, and warnings can be late or missing. Follow official <a href="https://sachet.ndma.gov.in/">SACHET</a> alerts and your district administration. In an emergency in India, call <a href="tel:112">112</a>.</p>
+  <p class="muted">MIT licence. Map by OpenFreeMap and OpenStreetMap contributors, whose borders are not the Government of India's official boundaries. Places from GeoNames. Icons from Lucide. Set in Inter.</p>
+</footer>
+<script type="module" src="site.js"></script>
+</body>
+</html>

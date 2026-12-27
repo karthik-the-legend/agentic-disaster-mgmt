@@ -3,7 +3,7 @@ import logging
 import textwrap
 import mimetypes
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 import sys
@@ -42,7 +42,8 @@ from tools.cap_export import build_cap
 from tools.database import Database, PackageCache
 from tools.geocoder import geocode_with_source
 from tools.live_feed import LiveFeed, sort_key
-from tools.places import country_at, nearest_place, population_in_zone
+from tools.official_message import OfficialMessages
+from tools.places import country_at, nearest_place, population_in_zone, state_at
 from tools.weather_fetcher import WeatherFetcher
 from tools.incident_store import IncidentStore
 from tools.normalizer import normalize
@@ -73,7 +74,7 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 async def lifespan(_app: FastAPI):
     tasks = []
     if FEED_ENABLED:
-        tasks.append(asyncio.create_task(feed.run_forever(FEED_INTERVAL_SECONDS, _announce_feed)))
+        tasks.append(asyncio.create_task(feed.run_forever(FEED_INTERVAL_SECONDS, _after_poll, _announce_start)))
     # The facilities file takes seconds to parse; do it before the first click.
     tasks.append(asyncio.create_task(asyncio.to_thread(find_nearest_resources, 20.6, 79.0, 1.0)))
     tasks.append(asyncio.create_task(asyncio.to_thread(store.warm_up)))
@@ -104,6 +105,7 @@ store = IncidentStore()
 
 db = Database()
 feed = LiveFeed(db)
+messages = OfficialMessages(db)
 weather_fetcher = WeatherFetcher()
 translator = TranslatorAgent()
 
@@ -394,6 +396,8 @@ async def submit_review_decision(incident_id: str, req: ReviewDecisionRequest):
     if not pkg:
         raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
 
+    # Work on a copy, so a failure part-way cannot leave a half-made decision.
+    pkg = dict(pkg)
     incident = IncidentReport(**pkg["incident"])
     incident.human_verified = req.decision == "approve"
     incident.add_timeline_event(
@@ -422,6 +426,8 @@ async def submit_review_decision(incident_id: str, req: ReviewDecisionRequest):
         reviewer=req.reviewer,
         reviewed_at=datetime.now(timezone.utc),
         decision=req.decision,
+        notes=req.notes,
+        edited=edited,
     )
 
     alert_pkg = AlertPackage(**{**pkg, "incident": incident})
@@ -594,7 +600,32 @@ async def _announce_feed(change: dict) -> None:
     await manager.broadcast({"type": "feed_updated", "data": change})
 
 
+async def _announce_start() -> None:
+    await manager.broadcast({"type": "refresh_started"})
+
+
+async def _after_poll(change: dict) -> None:
+    await _announce_feed(change)
+    # Afterwards, so a slow answer never delays the alerts themselves.
+    if await asyncio.to_thread(messages.fill, list(feed.incidents)):
+        await manager.broadcast({"type": "outlines_updated"})
+
+
+def _official_outline(incident: IncidentReport) -> dict | None:
+    return incident.official_area_geojson or (messages.known(incident.id) or {}).get("outline")
+
+
+def _geometry_kind(incident: IncidentReport) -> str:
+    """How much the source said about where: an outline, a size, a point or nothing."""
+    if _official_outline(incident):
+        return "official"
+    if not incident.has_coordinates():
+        return "none"
+    return "estimate" if incident.metrics.get("area_km2") else "point"
+
+
 def _feed_item(incident: IncidentReport) -> dict:
+    message = messages.known(incident.id) or {}
     pkg = _package_cache.get(incident.id)
     final = ((pkg or {}).get("severity_assessment") or {}).get("final_severity")
     return {
@@ -604,8 +635,18 @@ def _feed_item(incident: IncidentReport) -> dict:
                 "id", "title", "source", "sources", "location", "lat", "lon", "disaster_type",
                 "severity", "timestamp", "updated_timestamp", "expires", "country_code",
                 "source_url", "metrics", "status", "has_source_conflict", "human_verified",
+                "state", "source_severity", "issued_at", "ingested_timestamp",
             },
         ),
+        # When the agency sent a corrected or updated message, that is its last update.
+        **({"updated_timestamp": message["sent"]} if message.get("sent") != message.get("first_sent") else {}),
+        "geometry": _geometry_kind(incident),
+        "sender": message.get("sender"),
+        "sent": message.get("first_sent"),
+        # The agency's English wording, where its first message is in another language.
+        "headline": next(
+            (i["headline"] for i in message.get("info", [])
+             if (i["language"] or "").lower().startswith("en")), None),
         "severity": final or incident.severity,
         "analysed": pkg is not None,
         "needs_review": bool(pkg and pkg.get("requires_human_review")),
@@ -622,6 +663,8 @@ def _find_incident(incident_id: str) -> IncidentReport:
         return _pending[incident_id]
     if incident_id in _package_cache:
         return IncidentReport(**_package_cache[incident_id]["incident"])
+    if past := db.history_item(incident_id):
+        return IncidentReport(**past)
     raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
 
 
@@ -654,6 +697,9 @@ async def get_sources():
     return {
         "updated_at": feed.updated_at.isoformat() if feed.updated_at else None,
         "interval_s": FEED_INTERVAL_SECONDS,
+        "automatic": FEED_ENABLED,
+        "refreshing": feed.refreshing,
+        "next_due": feed.next_due.isoformat() if feed.next_due else None,
         "ai_configured": bool(GROQ_API_KEY),
         "auth_required": ADMS_API_KEY is not None,
         "languages": LANGUAGES,
@@ -663,6 +709,7 @@ async def get_sources():
 
 @app.post("/feed/refresh", dependencies=[Depends(require_api_key), Depends(enforce_rate_limit)])
 async def refresh_feed():
+    await _announce_start()
     change = await feed.refresh()
     await _announce_feed(change)
     return {"added": len(change["added"]), "removed": len(change["removed"])}
@@ -740,6 +787,70 @@ async def get_incident_context(incident_id: str):
     except Exception as e:
         logger.error(f"Context lookup failed for {incident_id}: {e!r}")
     return out
+
+
+@app.get("/incidents/{incident_id}/official")
+async def get_official_message(incident_id: str):
+    """
+    The agency's own CAP message and outline, unchanged. `message` is null
+    when the source publishes no such file.
+    """
+    incident = _find_incident(incident_id)
+    try:
+        message = await asyncio.to_thread(messages.get, incident_id)
+    except Exception as e:
+        logger.warning(f"Official message for {incident_id} not read: {e!r}")
+        raise HTTPException(status_code=502, detail="The agency's own message could not be read just now")
+    return {
+        "message": {k: v for k, v in message.items() if k != "outline"} if message else None,
+        "outline": incident.official_area_geojson or (message or {}).get("outline"),
+    }
+
+
+def _zones(incidents: list[IncidentReport]) -> list[dict]:
+    from shapely.geometry import mapping, shape
+
+    out = []
+    for i in incidents:
+        kind = _geometry_kind(i)
+        if kind not in ("official", "estimate"):
+            continue
+        area = shape(_official_outline(i) if kind == "official" else zone_from_incident(i)[0])
+        out.append({
+            "type": "Feature",
+            # For the overview map only: about 1 km of tolerance.
+            "geometry": mapping(area.simplify(0.01)),
+            "properties": {"id": i.id, "official": kind == "official"},
+        })
+    return out
+
+
+@app.get("/zones")
+async def get_zones():
+    """
+    Areas to draw for every live alert. Events for which the source gave only
+    a point are left out: ADMS will not draw an area nobody has stated.
+    """
+    features = await asyncio.to_thread(_zones, list(feed.incidents.values()))
+    return {"type": "FeatureCollection", "features": features}
+
+
+@app.get("/history")
+async def get_history(days: int = Query(default=30, ge=1, le=365)):
+    """Every alert this copy of ADMS has seen. It knows nothing from before it first ran."""
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+
+    def build():
+        items = []
+        for body, first, last in db.history(since):
+            incident = IncidentReport(**body)
+            items.append({
+                **_feed_item(incident), "first_seen": first, "last_seen": last,
+                "active": incident.id in feed.incidents,
+            })
+        return {"starts": db.history_starts(), "days": days, "incidents": items, "checks": db.check_hours(since)}
+
+    return await asyncio.to_thread(build)
 
 
 @app.get("/incidents/{incident_id}/weather")
@@ -871,7 +982,12 @@ async def geocode_place(q: str):
     coords, source = await asyncio.to_thread(geocode_with_source, q.strip()[:200])
     if not coords:
         raise HTTPException(status_code=404, detail="No place found with that name")
-    return {"lat": coords[0], "lon": coords[1], "precision": source}
+    near = await asyncio.to_thread(nearest_place, *coords)
+    return {
+        "lat": coords[0], "lon": coords[1], "precision": source,
+        "country": near["country"] if near else None,
+        "state": await asyncio.to_thread(state_at, *coords),
+    }
 
 
 # ─── Web app ──────────────────────────────────────────────────────────────────
@@ -889,3 +1005,5 @@ async def service_worker():
 
 
 app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
+# The public website. It is plain files, so GitHub Pages can serve it as well.
+app.mount("/site", StaticFiles(directory=WEB_DIR.parent / "site", html=True), name="site")

@@ -22,7 +22,7 @@ from tools.deduplication import deduplicate
 from tools.eonet_fetcher import EONETFetcher
 from tools.gdacs_fetcher import GDACSFetcher
 from tools.nws_fetcher import NWSFetcher
-from tools.places import country_at
+from tools.places import country_at, state_at
 from tools.sachet_fetcher import SachetFetcher
 from tools.usgs_fetcher import USGSFetcher
 
@@ -54,11 +54,13 @@ class LiveFeed:
         }
         self._by_source: dict[str, list[IncidentReport]] = {}
         self.status = {
-            k: {**info, "id": k, "ok": None, "count": 0, "last_success": None, "note": None, "took_s": None}
+            k: {**info, "id": k, "ok": None, "count": 0, "last_success": None, "last_attempt": None, "note": None, "took_s": None}
             for k, info in SOURCE_INFO.items()
         }
         self.incidents: dict[str, IncidentReport] = {}
         self.updated_at: datetime | None = None
+        self.refreshing = False
+        self.next_due: datetime | None = None  # None when no automatic check is planned
         self._lock = asyncio.Lock()
         self._restore()
 
@@ -85,18 +87,25 @@ class LiveFeed:
     async def refresh(self) -> dict[str, list[str]]:
         """Poll every source once. Returns the IDs that are new and gone."""
         async with self._lock:
-            await asyncio.gather(*(self._poll(k) for k in self._fetchers))
-            merged = await asyncio.to_thread(self._merge)
+            self.refreshing = True
+            try:
+                await asyncio.gather(*(self._poll(k) for k in self._fetchers))
+                merged = await asyncio.to_thread(self._merge)
+            finally:
+                self.refreshing = False
             before = set(self.incidents)
             self.incidents = {i.id: i for i in merged}
             self.updated_at = datetime.now(timezone.utc)
             seen = {k: s["last_success"] for k, s in self.status.items()}
             await asyncio.to_thread(self._db.replace_feed, merged, seen)
+            checks = [(k, bool(s["ok"]), s["count"]) for k, s in self.status.items()]
+            await asyncio.to_thread(self._db.record_poll, merged, checks)
             now = set(self.incidents)
             return {"added": sorted(now - before), "removed": sorted(before - now)}
 
     async def _poll(self, key: str) -> None:
         status, started = self.status[key], time.monotonic()
+        status["last_attempt"] = datetime.now(timezone.utc).isoformat()
         try:
             found = await asyncio.wait_for(asyncio.to_thread(self._fetchers[key]), timeout=60)
         except Exception as e:
@@ -138,17 +147,23 @@ class LiveFeed:
                 i.location_source = LocationSource.SOURCE_PROVIDED
                 if i.country_code is None:
                     i.country_code = country_at(i.lat, i.lon)
+                if i.country_code == "IN":
+                    i.state = state_at(i.lat, i.lon)
         merged.sort(key=sort_key, reverse=True)
         return merged
 
-    async def run_forever(self, interval_s: int, on_change: Callable[[dict], Awaitable[None]]) -> None:
+    async def run_forever(self, interval_s: int, on_change: Callable[[dict], Awaitable[None]],
+                          on_start: Callable[[], Awaitable[None]] | None = None) -> None:
         while True:
             try:
+                if on_start:
+                    await on_start()
                 await on_change(await self.refresh())
             except asyncio.CancelledError:
                 raise
             except Exception:
                 logger.exception("Feed refresh failed; retrying on the next cycle")
+            self.next_due = datetime.now(timezone.utc) + timedelta(seconds=interval_s)
             await asyncio.sleep(interval_s)
 
 

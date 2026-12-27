@@ -119,6 +119,8 @@ class NWSFetcher:
             timestamp=_parse_time(p.get("onset") or p.get("effective") or p.get("sent")),
             raw_text="\n\n".join(filter(None, [p.get("headline"), p.get("description"), p.get("instruction")])),
             country_code="US",
+            source_severity=p.get("severity"),
+            issued_at=_parse_time(p["sent"]) if p.get("sent") else None,
             expires=_parse_time(p.get("ends") or p.get("expires")),
             official_area_geojson=area,
         )

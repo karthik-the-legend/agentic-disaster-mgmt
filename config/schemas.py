@@ -67,6 +67,10 @@ class IncidentReport(BaseModel):
     country_code: Optional[str] = None  # ISO 3166-1 alpha-2, where known
     source_url: Optional[str] = None  # the issuing agency's own page
     expires: Optional[datetime] = None
+    state: Optional[str] = None  # Indian state or union territory of the centre point
+    # The agency's own severity wording and issue time, where it gives them.
+    source_severity: Optional[str] = None
+    issued_at: Optional[datetime] = None
     # Facts the source published as numbers (magnitude, depth_km, area_km2 ...)
     metrics: dict[str, float] = Field(default_factory=dict)
     # The area polygon drawn by the issuing agency, if it published one.
@@ -252,6 +256,8 @@ class HumanReviewRecord(BaseModel):
     reviewer: Optional[str] = None
     reviewed_at: Optional[datetime] = None
     decision: Optional[str] = None
+    notes: str = ""
+    edited: list[str] = []
 
 
 class AlertPackage(BaseModel):
@@ -308,7 +314,8 @@ class AlertPackage(BaseModel):
 
     # ── Review outcome (V3) ───────────────────────────────────
     review: Optional[HumanReviewRecord] = None
-    translations: dict[str, dict[str, str]] = {}
+    # Per language: sms, social, "back" (the read-back, per message) and "problems".
+    translations: dict[str, dict[str, str | dict | list]] = {}
 
 
 # ── NEW MODELS ADDED DAY 6 ────────────────────────────────

@@ -6,8 +6,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#e8edeb",
-  "theme_color": "#0a5a69",
+  "background_color": "#070d18",
+  "theme_color": "#070d18",
   "categories": ["utilities", "news", "weather"],
   "icons": [
     {"src": "/web/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
@@ -16,6 +16,6 @@
   ],
   "shortcuts": [
     {"name": "Report incident", "url": "/?report=1"},
-    {"name": "Review queue", "url": "/?tab=review"}
+    {"name": "Review queue", "url": "/#/response"}
   ]
 }

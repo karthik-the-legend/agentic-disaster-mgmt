@@ -2,16 +2,19 @@
 tools/database.py — durable storage (SQLite, standard library).
 
 Everything used to live in process memory, so a restart lost every analysed
-incident and every human approval. Three tables:
+incident and every human approval. Tables:
   feed      latest version of each live-feed incident
   packages  the AlertPackage produced for an analysed incident
   audit     append-only record of who did what
+  history   every alert this copy of ADMS has seen, and when
+  checks    whether each source answered, one row per attempt
+  messages  the agency's own CAP message for an alert
 """
 
 import json
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from config.constants import ADMS_DB_PATH
@@ -28,7 +31,22 @@ CREATE TABLE IF NOT EXISTS audit (
     action TEXT NOT NULL, incident_id TEXT, detail TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS audit_incident ON audit(incident_id);
+CREATE TABLE IF NOT EXISTS history (
+    id TEXT PRIMARY KEY, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, body TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS history_seen ON history(last_seen);
+CREATE TABLE IF NOT EXISTS checks (
+    at TEXT NOT NULL, source TEXT NOT NULL, ok INTEGER NOT NULL, count INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS checks_at ON checks(at);
+CREATE TABLE IF NOT EXISTS messages (
+    incident_id TEXT PRIMARY KEY, body TEXT NOT NULL, updated TEXT NOT NULL
+);
 """
+
+
+KEEP_HISTORY_DAYS = 365
+KEEP_CHECKS_DAYS = 90
 
 
 def _now() -> str:
@@ -84,6 +102,66 @@ class Database:
         with self._lock:
             rows = self._conn.execute("SELECT body, last_seen FROM feed").fetchall()
         return [(json.loads(b), seen) for b, seen in rows]
+
+    # ── history ──
+    def record_poll(self, incidents: list, checks: list[tuple[str, bool, int]]) -> None:
+        """Remember what this poll saw, and which sources answered."""
+        now = datetime.now(timezone.utc)
+        at = now.isoformat()
+        with self._lock, self._conn:
+            self._conn.executemany(
+                "INSERT INTO history VALUES (?,?,?,?) ON CONFLICT(id) "
+                "DO UPDATE SET last_seen=excluded.last_seen, body=excluded.body",
+                [(i.id, at, at, i.model_dump_json()) for i in incidents],
+            )
+            self._conn.executemany(
+                "INSERT INTO checks VALUES (?,?,?,?)", [(at, s, int(ok), n) for s, ok, n in checks]
+            )
+            for table, column, days in (("history", "last_seen", KEEP_HISTORY_DAYS), ("checks", "at", KEEP_CHECKS_DAYS)):
+                self._conn.execute(f"DELETE FROM {table} WHERE {column} < ?", ((now - timedelta(days=days)).isoformat(),))
+            self._conn.execute(
+                "DELETE FROM messages WHERE updated < ?", ((now - timedelta(days=KEEP_HISTORY_DAYS)).isoformat(),)
+            )
+
+    def history(self, since: str, limit: int = 5000) -> list[tuple[dict, str, str]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT body, first_seen, last_seen FROM history WHERE last_seen >= ? "
+                "ORDER BY last_seen DESC LIMIT ?", (since, limit),
+            ).fetchall()
+        return [(json.loads(b), first, last) for b, first, last in rows]
+
+    def history_item(self, incident_id: str) -> dict | None:
+        with self._lock:
+            row = self._conn.execute("SELECT body FROM history WHERE id=?", (incident_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def history_starts(self) -> str | None:
+        with self._lock:
+            return self._conn.execute("SELECT MIN(first_seen) FROM history").fetchone()[0]
+
+    def check_hours(self, since: str) -> list[dict]:
+        """Attempts and successes for each source and hour (UTC)."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT substr(at,1,13), source, COUNT(*), SUM(ok) FROM checks WHERE at >= ? "
+                "GROUP BY 1, 2 ORDER BY 1", (since,),
+            ).fetchall()
+        return [dict(zip(("hour", "source", "tried", "ok"), r)) for r in rows]
+
+    # ── the agencies' own messages ──
+    def save_message(self, incident_id: str, message: dict) -> None:
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO messages VALUES (?,?,?)", (incident_id, json.dumps(message), _now())
+            )
+
+    def load_messages(self) -> dict[str, dict]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT incident_id, body FROM messages ORDER BY updated DESC LIMIT 1000"
+            ).fetchall()
+        return {i: json.loads(b) for i, b in rows}
 
     # ── audit ──
     def record(self, actor: str, action: str, incident_id: str | None = None, detail: str = "") -> None:

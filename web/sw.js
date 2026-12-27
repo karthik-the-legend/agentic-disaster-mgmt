@@ -1,14 +1,15 @@
 // Keeps the app opening, with its last known data, when the network is down.
-const SHELL = "adms-shell-v2";
+const SHELL = "adms-shell-v5";
 const DATA = "adms-data-v1";
 const FILES = [
-  "/", "/web/css/app.css", "/web/manifest.webmanifest",
-  "/web/js/app.js", "/web/js/ui.js", "/web/js/map.js", "/web/js/detail.js", "/web/js/store.js", "/web/js/icons.js", "/web/js/guidance.js",
-  "/web/vendor/maplibre-gl.mjs", "/web/vendor/maplibre-gl-worker.mjs", "/web/vendor/maplibre-gl.css",
-  "/web/fonts/barlow-latin-400-normal.woff2", "/web/fonts/barlow-latin-500-normal.woff2",
-  "/web/fonts/barlow-latin-600-normal.woff2", "/web/fonts/barlow-semi-condensed-latin-500-normal.woff2",
-  "/web/fonts/barlow-semi-condensed-latin-600-normal.woff2", "/web/fonts/barlow-semi-condensed-latin-700-normal.woff2",
-  "/web/icons/icon.svg", "/web/icons/icon-192.png",
+  "/", "/web/css/app.css", "/web/css/tokens.css", "/web/css/views.css", "/web/manifest.webmanifest",
+  "/web/js/alerts.js", "/web/js/app.js", "/web/js/charts.js", "/web/js/drawer.js", "/web/js/guidance.js",
+  "/web/js/icons.js", "/web/js/map.js", "/web/js/nav.js", "/web/js/places.js", "/web/js/plan.js", "/web/js/report.js",
+  "/web/js/store.js", "/web/js/ui.js", "/web/js/views/about.js", "/web/js/views/activity.js", "/web/js/views/alerts.js",
+  "/web/js/views/analytics.js", "/web/js/views/assistant.js", "/web/js/views/map.js", "/web/js/views/overview.js",
+  "/web/js/views/places.js", "/web/js/views/response.js", "/web/js/views/safety.js", "/web/js/views/settings.js",
+  "/web/js/views/sources.js", "/web/vendor/maplibre-gl.mjs", "/web/vendor/maplibre-gl-worker.mjs",
+  "/web/vendor/maplibre-gl.css", "/web/fonts/inter-latin.woff2", "/web/icons/icon.svg", "/web/icons/icon-192.png",
 ];
 
 self.addEventListener("install", (e) => {
@@ -45,7 +46,7 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (e.request.mode === "navigate" && url.pathname === "/") e.respondWith(networkFirst(e.request, SHELL, "/"));
   else if (url.pathname.startsWith("/web/")) e.respondWith(networkFirst(e.request, SHELL));
-  else if (/^\/(feed|sources|incidents|near)(\/|$)/.test(url.pathname) && !url.pathname.endsWith(".xml"))
+  else if (/^\/(feed|sources|incidents|near|zones|history|audit)(\/|$)/.test(url.pathname) && !url.pathname.endsWith(".xml"))
     e.respondWith(networkFirst(e.request, DATA));
 });
 

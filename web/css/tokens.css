@@ -1,0 +1,31 @@
+/* One variable font. Figures are always tabular so columns of numbers line up. */
+@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url(../fonts/inter-latin.woff2) format("woff2")}
+
+/* Grey ground, white cards, black for what you can press, blue for links and what
+   is selected. Red, orange, yellow and green mean a warning level. Pink, blue and
+   leaf (--c1 to --c3) only tell things apart, and are always labelled. */
+:root{
+  --ground:#f3f5f7;--surface:#fff;--lift:#f6f7f9;--raised:#eceff2;--ink:#18191b;--soft:#3c4046;--muted:#61666d;--line:#e7eaed;--edge:#cbd0d6;
+  --accent:#1c1d1f;--accent-2:#3a3b3e;--on-accent:#fff;--accent-ink:#155fd6;--accent-soft:#e7f0ff;--cyan:#155fd6;--off:#c3c8ce;
+  --critical:#d21f36;--high:#f26411;--medium:#e6b400;--low:#2f8052;
+  --on-critical:#fff;--on-high:#1c0a00;--on-medium:#1d1600;--on-low:#fff;
+  --critical-ink:#a81526;--high-ink:#963b00;--medium-ink:#6b5100;--low-ink:#1f5d3a;
+  --c1:#ff2f7d;--c2:#1a76ff;--c3:#0ca227;
+  --shadow:0 1px 2px #18191b14,0 14px 40px #18191b1f;
+  --body:Inter,system-ui,"Noto Sans","Nirmala UI",sans-serif;--display:var(--body);
+  --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+  color-scheme:light;
+}
+:root[data-theme=dark]{
+  --ground:#101113;--surface:#1a1b1e;--lift:#212327;--raised:#2a2c31;--ink:#f1f3f5;--soft:#cdd1d6;--muted:#a0a6ad;--line:#2b2e33;--edge:#474c54;
+  --accent:#f1f3f5;--accent-2:#fff;--on-accent:#18191b;--accent-ink:#86b4ff;--accent-soft:#1c2b45;--cyan:#86b4ff;--off:#474c54;
+  --critical:#e0263a;--high:#ff7a1f;--medium:#f5c518;--low:#36a873;--on-low:#03150c;
+  --critical-ink:#ff8a94;--high-ink:#ffa366;--medium-ink:#f3cd52;--low-ink:#79d6a8;
+  --shadow:0 1px 2px #0006,0 14px 40px #0008;color-scheme:dark;
+}
+
+/* Warning levels */
+.critical{--sev:var(--critical);--sev-ink:var(--critical-ink);--on-sev:var(--on-critical)}
+.high{--sev:var(--high);--sev-ink:var(--high-ink);--on-sev:var(--on-high)}
+.medium{--sev:var(--medium);--sev-ink:var(--medium-ink);--on-sev:var(--on-medium)}
+.low{--sev:var(--low);--sev-ink:var(--low-ink);--on-sev:var(--on-low)}

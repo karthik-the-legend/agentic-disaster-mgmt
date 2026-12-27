@@ -150,6 +150,15 @@ def test_review_saves_edits_and_survives_a_restart(client):
     assert entry["actor"] == "Asha" and "edited sms" in entry["detail"]
 
 
+def test_a_translated_draft_can_be_approved(client):
+    c, m = client
+    checked = {"sms": "x", "social": "y", "back": {"sms": "z", "social": "w"}, "problems": ["Number missing"]}
+    m._package_cache["sachet-1"] = _package(_incident(), translations={"hi": checked}).model_dump()
+    r = c.post("/incidents/sachet-1/review", json={"reviewer": "Asha", "decision": "approve"})
+    assert r.status_code == 200
+    assert m.db.load_packages()["sachet-1"]["translations"]["hi"] == checked
+
+
 def test_edit_that_breaks_the_sms_limit_blocks_handover(client):
     c, m = client
     m._package_cache["sachet-1"] = _package(_incident()).model_dump()
@@ -296,3 +305,89 @@ def test_near_does_not_say_none_before_the_first_check(client):
     c, m = client
     m.feed.updated_at = None
     assert c.get("/near?lat=13.05&lon=80.25").status_code == 503
+
+
+def test_website_and_the_files_it_borrows_are_served(client):
+    c, _ = client
+    page = c.get("/site/").text
+    assert "Understand disaster warnings." in page and "Not an official warning service." in page
+    for path in ("/site/site.js", "/site/site.css", "/site/snapshot.json", "/web/css/tokens.css", "/site/flow.css", "/site/flow.js"):
+        assert c.get(path).status_code == 200, path
+
+
+CAP = """<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2"><sender>sdma@example.in</sender>
+<sent>2026-12-26T15:08:15+05:30</sent><msgType>Update</msgType>
+<references>sdma@example.in,1,2026-12-26T14:44:00+05:30</references>
+<info><language>en-IN</language><event>Avalanche</event><severity>Severe</severity>
+<description>Avalanche likely above 2200 meters.</description>
+<instruction>Suspend all movement.</instruction></info></alert>"""
+OUTLINE = """<alert><polygon>13.0,80.0 13.0,80.5 13.5,80.5 13.5,80.0 13.0,80.0</polygon></alert>"""
+
+
+def test_official_message_is_unchanged_and_read_once(client):
+    c, m = client
+    from tools import official_message as om
+
+    m.messages._cache.pop("sachet-1", None)
+    files = [ET.fromstring(CAP), ET.fromstring(OUTLINE)]
+    with patch.object(om, "_get", side_effect=lambda url: files.pop(0)):
+        body = c.get("/incidents/sachet-1/official").json()
+        assert c.get("/incidents/sachet-1/official").json() == body  # a second download would fail here
+    info = body["message"]["info"][0]
+    assert info["instruction"] == "Suspend all movement." and info["severity"] == "Severe"
+    assert body["message"]["first_sent"].startswith("2026-12-26T14:44")
+    assert body["outline"]["type"] == "Polygon"
+    item = c.get("/feed").json()["incidents"][0]
+    assert item["geometry"] == "official"
+    assert item["updated_timestamp"].startswith("2026-12-26T15:08")
+    assert c.get("/zones").json()["features"][0]["properties"]["official"] is True
+
+
+def test_unreachable_agency_file_is_an_error_not_an_empty_message(client):
+    c, m = client
+    from tools import official_message as om
+
+    m.messages._cache.pop("sachet-1", None)
+    with patch.object(om, "_get", side_effect=ConnectionError):
+        assert c.get("/incidents/sachet-1/official").status_code == 502
+
+
+def test_agency_file_with_entities_is_refused():
+    from tools import official_message as om
+
+    evil = MagicMock(content=b'<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>')
+    with patch.object(om.requests, "get", return_value=evil), pytest.raises(ValueError):
+        om._get("https://example.invalid")
+
+
+def test_a_point_event_is_never_drawn_as_an_area(client):
+    c, m = client
+    m.feed.incidents = {"usgs-1": _incident(id="usgs-1", source="usgs", disaster_type="earthquake")}
+    assert c.get("/feed").json()["incidents"][0]["geometry"] == "point"
+    assert c.get("/zones").json()["features"] == []
+
+
+def test_history_says_when_the_record_starts_and_counts_failed_checks(client):
+    c, m = client
+    m.db.record_poll([_incident()], [("sachet", True, 1), ("usgs", False, 0)])
+    body = c.get("/history?days=1").json()
+    assert body["starts"] and any(i["id"] == "sachet-1" and i["last_seen"] for i in body["incidents"])
+    usgs = [x for x in body["checks"] if x["source"] == "usgs"]
+    assert usgs and usgs[-1]["ok"] < usgs[-1]["tried"]
+    assert c.get("/history?days=0").status_code == 422
+
+
+def test_rejection_keeps_the_reason(client):
+    c, m = client
+    m._package_cache["sachet-1"] = _package(_incident()).model_dump()
+    c.post("/incidents/sachet-1/review", json={"reviewer": "Asha", "decision": "reject", "notes": "Wrong district"})
+    pkg = c.get("/incidents/sachet-1").json()
+    assert pkg["review"]["status"] == "REJECTED" and pkg["review"]["notes"] == "Wrong district"
+    assert pkg["broadcast_ready"] is False
+
+
+def test_state_names_are_for_india_only():
+    from tools.places import state_at
+
+    assert state_at(13.08, 80.27) == "Tamil Nadu"
+    assert state_at(40.71, -74.0) is None

@@ -74,3 +74,20 @@ class TestGazetteer:
         assert lookup_place("Hyderabad, Pakistan")["country_code"] == "PK"
         assert lookup_place("Hyderabad")["country_code"] == "IN"
         assert lookup_place("Qwertyville") is None
+
+
+def test_place_list_recovers_after_a_failed_load(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from tools import places
+
+    loaded = SimpleNamespace(names=[])
+    load = Mock(side_effect=[MemoryError(), loaded])
+    monkeypatch.setattr(places, "_Index", load)
+    monkeypatch.setattr(places, "_index", None)
+    monkeypatch.setattr(places, "_retry_at", 0.0)
+    assert places._get() is None
+    assert places._get() is None and load.call_count == 1  # not again straight away
+    monkeypatch.setattr(places, "_retry_at", 0.0)
+    assert places._get() is loaded
