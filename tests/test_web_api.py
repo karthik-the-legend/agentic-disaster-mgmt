@@ -96,9 +96,28 @@ def test_analysis_runs_and_resets_an_earlier_approval(client):
     with patch.object(m.coordinator, "process_incident", side_effect=fake):
         assert c.post("/incidents/sachet-1/analyse").status_code == 202
         assert _wait_for(lambda: m._runs["sachet-1"]["state"] == "done")
-    assert m._runs["sachet-1"]["steps"]["locate"]["state"] == "done"
+    step = m._runs["sachet-1"]["steps"]["locate"]
+    assert step["state"] == "done"
+    assert step["started_at"] <= step["ended_at"]
     assert m._package_cache["sachet-1"]["incident"]["human_verified"] is False
     assert any(e["action"] == "analysed" for e in c.get("/audit").json()["entries"])
+
+
+def test_a_failed_analysis_names_the_step_that_stopped(client):
+    c, m = client
+
+    async def fake(incident, on_progress):
+        await on_progress("locate", "done", "")
+        await on_progress("understand", "running", "")
+        raise RuntimeError("stopped")
+
+    with patch.object(m.coordinator, "process_incident", side_effect=fake):
+        c.post("/incidents/sachet-1/analyse")
+        assert _wait_for(lambda: m._runs["sachet-1"]["state"] == "failed")
+    states = {k: v["state"] for k, v in m._runs["sachet-1"]["steps"].items()}
+    assert states["locate"] == "done"
+    assert states["understand"] == "failed"
+    assert states["map"] == "waiting"
 
 
 def test_failed_analysis_is_reported_without_leaking_the_error(client):
@@ -333,7 +352,7 @@ def test_near_does_not_say_none_before_the_first_check(client):
 def test_website_and_the_files_it_borrows_are_served(client):
     c, _ = client
     page = c.get("/site/").text
-    assert "Understand disaster warnings." in page and "Not an official warning service." in page
+    assert "See the warning. Understand the impact." in page and "Not an official warning service." in page
     for path in ("/site/site.js", "/site/site.css", "/site/snapshot.json", "/web/css/tokens.css", "/site/flow.css", "/site/flow.js"):
         assert c.get(path).status_code == 200, path
 

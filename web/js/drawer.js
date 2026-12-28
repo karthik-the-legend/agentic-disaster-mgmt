@@ -1,23 +1,42 @@
 // The panel for one alert: what the agency said, where, when, and what is not known.
 import { h, icon, placard, patch, sourceName, clock, ago, num, safeUrl, toast, isLater } from "./ui.js";
 import { LEVELS, HELPLINES, guidanceFor } from "./guidance.js";
-import { api, state, on } from "./store.js";
+import { api, state, saved, on } from "./store.js";
 import { nav, href } from "./nav.js";
-import { hazardName, level, phase, phaseText, issued, when, agency, place, geometryTag, GEOMETRY, disclaimer, skeleton } from "./alerts.js";
+import { hazardName, level, originalLink, phase, phaseText, issued, when, agency, place, geometryTag, GEOMETRY, disclaimer, skeleton } from "./alerts.js";
 import { selectedPlace, assess } from "./places.js";
 import * as map from "./map.js";
 
 const root = document.getElementById("drawer");
 let now = null; // { id, item, context, official, officialError, weather, failed }
 export const openId = () => now?.id ?? null;
+const head = h("header", { class: "d-head" }), body = h("div", { class: "d-body" }), scroll = h("div", { class: "d-scroll", tabindex: "-1" }, body);
+
+/* The left edge can be dragged, or moved with the arrow keys. */
+const WIDTH = [380, 820];
+const setWidth = (w, keep) => {
+  w = Math.round(Math.max(WIDTH[0], Math.min(WIDTH[1], w)));
+  root.style.setProperty("--drawer", `${w}px`);
+  grip.setAttribute("aria-valuenow", w);
+  if (keep) { saved.set("drawerWidth", w); map.resizeMap(); }
+};
+const grip = h("div", { class: "grip", role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-label": "Width of the alert panel", "aria-valuemin": WIDTH[0], "aria-valuemax": WIDTH[1],
+  onpointerdown: (e) => { grip.setPointerCapture(e.pointerId); e.preventDefault(); },
+  onpointermove: (e) => { if (grip.hasPointerCapture(e.pointerId)) setWidth(innerWidth - e.clientX); },
+  onpointerup: () => setWidth(root.offsetWidth, true),
+  onkeydown: (e) => { const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key]; if (d) { e.preventDefault(); setWidth(root.offsetWidth + d, true); } } });
+setWidth(saved.get("drawerWidth", 480));
 
 export function open(id) {
   hush();
   now = { id, item: state.byId.get(id) };
   root.hidden = false;
-  root.replaceChildren();
+  root.classList.remove("peek");
+  head.replaceChildren();
+  body.replaceChildren();
+  if (!grip.isConnected) root.append(grip, head, scroll);
   redraw();
-  root.scrollTop = 0;
+  scroll.scrollTop = 0;
   if (nav.isSmall()) root.focus();
   load(now, true);
 }
@@ -26,7 +45,6 @@ export function close() {
   hush();
   now = null;
   root.hidden = true;
-  root.replaceChildren();
 }
 on("feed", () => { if (!now) return; now.item = state.byId.get(now.id) ?? (now.item && { ...now.item, ended: true }); redraw(); });
 on("offline", () => redraw());
@@ -60,31 +78,31 @@ export function redraw() {
   const { item, failed } = now;
   const shut = h("button", { class: "icon-btn", "aria-label": "Close alert", onclick: () => nav.closeAlert() }, icon("x"));
   if (!item) {
-    patch(root, h("header", { class: "d-head" }, h("div", { class: "grow" }, h("h1", {}, failed ? "Alert not found" : "Loading alert")), shut),
-      h("div", { class: "d-body" }, failed ? h("p", {}, "It may have ended before this copy of ADMS saved it. Choose another from the list.") : skeleton(5)));
-    return;
+    patch(head, h("div", { class: "grow" }, h("h1", {}, failed ? "Alert not found" : "Loading alert")), shut);
+    return patch(body, failed ? h("p", {}, "It may have ended before this copy of ADMS saved it. Choose another from the list.") : skeleton(5));
   }
-  patch(root,
-    h("header", { class: "d-head" }, placard(item.disaster_type, item.severity, true),
-      h("div", { class: "grow" }, h("h1", {}, item.title), h("p", { class: "muted" }, `${hazardName(item)} · ${agency(item)}`)), shut),
-    h("div", { class: "d-body" },
-      h("div", { class: "row" }, level(item.severity, true), h("span", { class: `tag phase-${phase(item)}` }, icon("clock"), phaseText(item)), geometryTag(item.geometry)),
-      item.source === "manual" && h("p", { class: "note warn" }, "Unverified report typed by a person. Confirm it with a second source."),
-      item.has_source_conflict && h("p", { class: "note warn" }, "These sources disagree about how severe this is. The higher level is shown."),
-      phase(item) === "ended" && h("p", { class: "note" }, "This alert is no longer in force. You are looking at the saved record."),
-      placeNote(now),
-      instruction(now),
-      message(now),
-      h("div", { class: "row no-print" },
-        "speechSynthesis" in window && h("button", { class: "btn small-btn", id: "listen", onclick: () => listen(now) }, icon(speaking ? "square" : "volume-2"), speaking ? "Stop" : "Listen"),
-        h("button", { class: "btn small-btn", id: "share", onclick: () => share(item) }, icon("share-2"), "Share"),
-        item.lat != null && nav.view !== "map" && h("button", { class: "btn small-btn", id: "show-map", onclick: () => nav.go("map", { a: item.id }) }, icon("map"), "Show on map"),
-        item.lat != null && nav.view === "map" && nav.isSmall() && h("button", { class: "btn small-btn", onclick: () => root.classList.toggle("peek") }, icon("map"), "Map or details"),
-        h("a", { class: "btn small-btn", href: href("response", { id: item.id }) }, icon("siren"), "Response Centre")),
-      block("Details", factsList(now)),
-      block("Where", whereList(now)),
-      advice(item, now.context),
-      disclaimer()));
+  const onMap = nav.view === "map", fact = (k, v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
+  patch(head, placard(item.disaster_type, item.severity, true),
+    h("div", { class: "grow" }, h("h1", {}, item.title), h("p", { class: "muted small" }, `${hazardName(item)} · ${agency(item)}`)), shut);
+  patch(body,
+    h("div", { class: "row" }, level(item.severity, true), h("span", { class: `tag phase-${phase(item)}` }, icon("clock"), phaseText(item)), geometryTag(item.geometry)),
+    h("dl", { class: "facts three" }, fact(isLater(item) ? "Starts" : "In force from", when(item.timestamp)), fact("Expires", when(item.expires, "No end time supplied")), fact("Region", place(item))),
+    item.source === "manual" && h("p", { class: "note warn" }, "Unverified report typed by a person. Confirm it with a second source."),
+    item.has_source_conflict && h("p", { class: "note warn" }, "These sources disagree about how severe this is. The higher level is shown."),
+    phase(item) === "ended" && h("p", { class: "note" }, "This alert is no longer in force. You are looking at the saved record."),
+    instruction(now),
+    placeNote(now),
+    message(now),
+    h("div", { class: "d-acts no-print" },
+      "speechSynthesis" in window && h("button", { class: "btn", id: "listen", onclick: () => listen(now) }, icon(speaking ? "square" : "volume-2"), speaking ? "Stop" : "Listen"),
+      h("button", { class: "btn", id: "share", onclick: () => share(item) }, icon("share-2"), "Share"),
+      item.lat != null && h("button", { class: "btn", id: "show-map", onclick: () => { if (nav.isSmall()) root.classList.toggle("peek", onMap && !root.classList.contains("peek")); onMap ? map.fitSelected() : nav.go("map", { a: item.id }); } }, icon("map"), onMap ? "Centre on map" : "View on map"),
+      originalLink(item, "Original source"),
+      h("a", { class: "btn", href: href("response", { id: item.id }) }, icon("siren"), "Response Centre")),
+    block("Where", whereList(now)),
+    block("Details", factsList(now)),
+    advice(item, now.context),
+    disclaimer());
 }
 const block = (title, ...kids) => h("section", { class: "d-block" }, h("h2", {}, title), ...kids);
 

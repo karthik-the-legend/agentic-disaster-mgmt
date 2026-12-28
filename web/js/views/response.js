@@ -48,7 +48,7 @@ function mount(root, params) {
 
 /* Queue */
 const statusOf = (r) => (state.runs.get(r.id)?.state === "running" || r.running ? "running" : r.review_status === "APPROVED" ? "approved" : r.review_status === "REJECTED" ? "rejected" : "waiting");
-const STATUS = { running: ["AI working", "cyan"], waiting: ["Awaiting Review", "wait"], approved: ["Approved", "good"], rejected: ["Rejected", "bad"], none: ["Not analysed", ""] };
+const STATUS = { running: ["AI working", "cyan"], waiting: ["Awaiting review", "wait"], approved: ["Approved", "good"], rejected: ["Rejected", "bad"], none: ["Not analysed", ""] };
 const statusTag = (s) => h("span", { class: `tag st-${STATUS[s][1]}` }, STATUS[s][0]);
 function drawQueue() {
   const records = [...state.records], waiting = records.filter((r) => !r.review_status).sort((a, b) => RANK[b.severity] - RANK[a.severity]), decided = records.filter((r) => r.review_status);
@@ -65,7 +65,7 @@ async function load(mine) {
   const base = `/incidents/${encodeURIComponent(mine.id)}`;
   // The context can take several seconds the first time, so the drafts do not wait for it.
   const slow = loadAlert(mine.id);
-  const [pkg, log] = await Promise.all([api(base).catch(() => null), api(`/audit?limit=50&incident_id=${encodeURIComponent(mine.id)}`).catch(() => null)]);
+  const [pkg, log] = await Promise.all([state.byId.get(mine.id)?.analysed === false && state.runs.get(mine.id)?.state !== "done" ? null : api(base).catch(() => null), api(`/audit?limit=50&incident_id=${encodeURIComponent(mine.id)}`).catch(() => null)]);
   if (now !== mine) return;
   mine.log = log?.entries;
   if (pkg && pkg.pipeline_start !== mine.pkg?.pipeline_start) Object.assign(mine, { edits: {}, editing: false, lang: "" });
@@ -102,19 +102,19 @@ function idle() {
   const count = (s) => state.records.filter((r) => statusOf(r) === s).length;
   const recent = state.records.filter((r) => r.review_status).slice(0, 6);
   patch(el.work, h("div", { class: "card" }, empty("Choose an incident", "Take one from the list, or add a report from the field. Every incident goes through the same steps, and a named person makes the last one."), stageList()),
-    h("ul", { class: "stats three" }, [["Awaiting Review", count("waiting")], ["Approved", count("approved")], ["Rejected", count("rejected")]].map(([t, n]) => h("li", {}, h("div", {}, h("span", {}, t), h("b", {}, num(n)))))),
+    h("ul", { class: "stats three" }, [["Awaiting review", count("waiting")], ["Approved", count("approved")], ["Rejected", count("rejected")]].map(([t, n]) => h("li", {}, h("div", {}, h("span", {}, t), h("b", {}, num(n)))))),
     recent.length > 0 && card("Latest decisions", {}, h("ul", { class: "lines" }, recent.map((r) => h("li", {}, h("a", { class: "line", href: href("response", { id: r.id }) }, placard(r.disaster_type, r.severity), h("span", { class: "line-main" }, h("b", {}, r.title), h("span", { class: "muted" }, r.location)), statusTag(statusOf(r))))))));
 }
 const stage = (n, title, { tag } = {}, ...kids) => h("section", { class: "card stage", id: `stage-${n}` }, h("div", { class: "card-head" }, h("h2", {}, title), tag), ...kids);
 const NAMES = ["Incident", "AI analysis", "Summary", "Resources", "Draft", "Translate", "Check", "Review", "Decision"];
-const stageList = () => h("ol", { class: "stages idle", "aria-label": "Workflow" }, NAMES.map((n) => h("li", {}, h("i"), n)));
+const stageList = () => h("ol", { class: "stages idle", "aria-label": "Workflow" }, NAMES.map((n, k) => h("li", {}, h("i", {}, String(k + 1)), h("span", {}, n))));
 function stages(pkg, running) {
   const t = pkg && Object.keys(pkg.translations ?? {}).length > 0, d = !!pkg?.review;
   const done = [true, !!pkg && !running, !!pkg?.summary && !running, !!pkg?.resources?.length && !running, !!pkg && !running, t, t, d, d];
   const at = running ? 1 : done.findIndex((x, n) => !x && ![5, 6].includes(n));
   const to = [1, 2, 3, 4, 5, 6, 6, 7, 7];
   return h("ol", { class: "stages no-print", "aria-label": "Workflow" }, NAMES.map((n, k) => h("li", { class: done[k] ? "done" : k === at ? "at" : [5, 6].includes(k) && pkg ? "optional" : "", "aria-current": k === at ? "step" : null },
-    h("button", { "data-key": `st${k}`, onclick: () => (document.getElementById(`stage-${to[k]}`) ?? document.getElementById("stage-2"))?.scrollIntoView({ block: "start" }) }, h("i"), n, [5, 6].includes(k) && h("small", {}, "optional")))));
+    h("button", { "data-key": `st${k}`, "aria-label": `${n}${done[k] ? ", done" : k === at ? ", current step" : ""}`, onclick: () => (document.getElementById(`stage-${to[k]}`) ?? document.getElementById("stage-2"))?.scrollIntoView({ block: "start" }) }, h("i", {}, done[k] ? icon("check") : String(k + 1)), h("span", {}, n)))));
 }
 function analyseButton(pkg, running) {
   return !running && h("button", { id: "analyse", class: `btn ${pkg ? "small-btn" : "primary"}`, "data-live": true, disabled: state.offline, onclick: async () => {
@@ -170,7 +170,7 @@ function drafts(pkg) {
   return stage(5, "Message draft", { tag: fallback ? h("span", { class: "tag" }, "Template") : ai("AI-generated draft") },
     h("div", { class: "row spread" }, seg("Draft format", Object.entries(DRAFTS), key, (k) => { now.draft = k; draw(); }),
       h("div", { class: "row no-print" }, h("button", { class: "btn small-btn", onclick: async () => { try { await navigator.clipboard.writeText(area.value); toast("Draft copied. It is still a draft, not an official warning."); } catch { area.select(); toast("Press Ctrl+C to copy"); } } }, "Copy"),
-        !decided && h("button", { class: "btn small-btn", id: "edit", "aria-pressed": String(now.editing), onclick: () => { now.editing = !now.editing; draw(); if (now.editing) document.getElementById("draft").focus(); } }, icon("pencil"), now.editing ? "Done" : "Edit Draft"))),
+        !decided && h("button", { class: "btn small-btn", id: "edit", "aria-pressed": String(now.editing), onclick: () => { now.editing = !now.editing; draw(); if (now.editing) document.getElementById("draft").focus(); } }, icon("pencil"), now.editing ? "Done" : "Edit draft"))),
     area, counter,
     fallback && h("p", { class: "note warn" }, "The AI writer was unavailable, so these drafts use a standard template. Edit them, or analyse again."),
     changed.length > 0 && h("p", { class: "note" }, `Edited: ${changed.map((k) => DRAFTS[k]).join(", ")}. Edits are saved with your decision. `, h("button", { class: "link", onclick: () => { now.edits = {}; draw(); } }, "Undo edits")),
@@ -241,7 +241,7 @@ function decision(pkg) {
     if (!reviewer) { name.focus(); return toast("Enter your name so the decision is on record.", { error: true }); }
     if (no && !notes.value.trim()) { notes.focus(); return toast("Give a reason for rejecting, so the next person knows what to fix.", { error: true }); }
     const edited = Object.keys(now.edits).filter((k) => now.edits[k] !== pkg[k]);
-    if (!(await confirmBox({ title: no ? "Reject this draft?" : "Approve this draft?", yes: no ? "Reject Draft" : "Approve Draft", danger: no,
+    if (!(await confirmBox({ title: no ? "Reject this draft?" : "Approve this draft?", yes: no ? "Reject draft" : "Approve draft", danger: no,
       text: [`${reviewer} will be recorded as the reviewer${edited.length ? `, with edits to ${edited.map((k) => DRAFTS[k]).join(", ")}` : ""}.`, no ? "The draft and your reason are kept in the history." : "Approval covers the SMS, the social post and the official report as they stand now. It does not send anything, and it does not make this an official warning.",
         !no && edited.length && Object.keys(pkg.translations ?? {}).length ? "The existing translations were made from the old wording, so they will be removed." : null].filter(Boolean) }))) return;
     try {
@@ -255,12 +255,12 @@ function decision(pkg) {
   return h("section", { class: "card no-print", id: "stage-7" }, h("div", { class: "card-head" }, h("h2", {}, "Human review"), statusTag("waiting")),
     pkg.review_reasons?.length ? [h("h3", {}, "Check before you decide"), reasons(pkg.review_reasons)] : h("p", {}, "The automatic checks raised nothing. A person still has to decide."),
     h("label", {}, "Your name", name), h("label", {}, "Note, or reason for rejecting", notes),
-    h("div", { class: "stack tight" }, h("button", { class: "btn primary", id: "approve", "data-live": true, disabled: state.offline, onclick: () => decide("approve") }, icon("check"), "Approve Draft"), h("button", { class: "btn reject", id: "reject", "data-live": true, disabled: state.offline, onclick: () => decide("reject") }, icon("x"), "Reject Draft")),
+    h("div", { class: "stack tight" }, h("button", { class: "btn primary", id: "approve", "data-live": true, disabled: state.offline, onclick: () => decide("approve") }, icon("check"), "Approve draft"), h("button", { class: "btn reject", id: "reject", "data-live": true, disabled: state.offline, onclick: () => decide("reject") }, icon("x"), "Reject draft")),
     h("p", { class: "muted small" }, "An approved draft is still not sent to anyone."));
 }
 function history(pkg) {
   const log = now.log ?? [];
-  return card("Record", {}, log.length ? h("ol", { class: "timeline" }, log.map((e) => h("li", { class: `t-${e.action}` }, h("i"), h("div", {}, h("p", {}, h("b", {}, e.actor === "agents" ? "AI agents" : e.actor), ` ${e.action}`), h("p", { class: "muted small" }, clock(e.at)), ["approved", "rejected"].includes(e.action) && e.detail.includes("; ") && h("p", { class: "small" }, e.detail.split("; ").slice(1).join("; ")))))) : h("p", { class: "muted" }, "Nothing recorded for this incident yet."),
+  return card("Record", {}, log.length ? h("ol", { class: "timeline" }, log.map((e) => h("li", { class: `t-${e.action}` }, h("i", {}, icon({ approved: "user-check", rejected: "circle-x", reported: "file-text", analysed: "sparkles" }[e.action] ?? "activity")), h("div", {}, h("p", {}, h("b", {}, e.actor === "agents" ? "AI agents" : e.actor), ` ${e.action}`), h("p", { class: "muted small" }, clock(e.at)), ["approved", "rejected"].includes(e.action) && e.detail.includes("; ") && h("p", { class: "small" }, e.detail.split("; ").slice(1).join("; ")))))) : h("p", { class: "muted" }, "Nothing recorded for this incident yet."),
     pkg && h("p", { class: "muted small" }, "Shows that a draft was edited and by whom. The earlier wording is not kept."));
 }
 function evidence(pkg) {

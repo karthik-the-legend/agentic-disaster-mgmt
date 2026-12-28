@@ -1,66 +1,116 @@
 import { h, icon, patch, num, HAZARDS, SEVERITIES, glyphPath, svg, shortTime, toast } from "../ui.js";
-import { LEVELS } from "../guidance.js";
 import { api, state, saved } from "../store.js";
 import { nav } from "../nav.js";
-import { phase, seg, inRegion, hazardName } from "../alerts.js";
+import { phase, seg, inRegion, hazardName, level, alertLine, byWorst, empty } from "../alerts.js";
 import { selectedPlace, addPlace } from "../places.js";
 import { countLevels } from "../charts.js";
+import { LOOKS } from "../basemap.js";
 import * as map from "../map.js";
 
-let el = {}, region = "IN", radarTimer = null, radarTime = null, zonesFor = null;
-const f = { off: new Set(), hide: new Set(), soon: true }; // for this visit only, so nothing stays hidden unnoticed
+let el = {}, region = "IN", radarTimer = null, radarTime = null, zonesFor = null, tab = "layers", only = false, text = "";
+let f = { off: new Set(), hide: new Set(), soon: true }; // for this visit only, so nothing stays hidden unnoticed
+const TABS = [["layers", "Layers"], ["list", "List"], ["time", "Time"]];
 
 function mount(root) {
   region = saved.get("region", "IN");
-  el = { slot: h("div", { class: "map-slot full" }), levels: h("div", { class: "checks" }), hazards: h("div", { class: "checks" }), layers: h("div", { class: "checks" }), count: h("p", { class: "muted small", role: "status" }) };
+  f = { off: new Set(), hide: new Set(), soon: true };
+  tab = nav.isSmall() ? "list" : "layers"; only = false; text = "";
+  stop();
+  T.at = null;
   const find = h("input", { type: "search", placeholder: "Go to a town", "aria-label": "Go to a town" });
-  const panel = h("details", { class: "map-panel", open: !nav.isSmall() }, h("summary", {}, icon("layers"), "Filters and layers"),
-    h("div", { class: "map-panel-body" },
-      h("form", { class: "place-form", onsubmit: async (e) => {
-        e.preventDefault();
-        try {
-          const g = await api(`/geocode?q=${encodeURIComponent(find.value.trim())}`), name = find.value.trim();
-          map.flyTo(g.lon, g.lat, 8);
-          toast(`Showing ${name}${g.state ? `, ${g.state}` : ""}. Press to save it as a place.`, { onclick: () => addPlace({ name, lat: g.lat, lon: g.lon, state: g.state, country: g.country }) });
-        } catch (err) { toast(err.message, { error: true }); }
-      } }, h("label", { class: "field-icon" }, icon("search"), find), h("button", { class: "btn", "data-live": true, disabled: state.offline }, "Go")),
-      seg("Region", [["IN", "India"], ["ALL", "World"]], region, (r) => { region = r; saved.set("region", r); draw(); map.viewRegion(r); }),
-      el.count, h("h2", {}, "Level"), el.levels, h("h2", {}, "Hazard"), el.hazards, h("h2", {}, "Layers"), el.layers));
-  root.append(h("h1", { class: "sr" }, "Disaster Map"), h("div", { class: "map-page" }, el.slot, panel, legend()));
-  map.mountMap(el.slot, { region: nav.params.a ? null : region }).then(() => { if (nav.params.a) { const i = state.byId.get(nav.params.a); if (i?.lat != null) map.flyTo(i.lon, i.lat, 6); } });
+  el = { slot: h("div", { class: "map-slot full" }), body: h("div", { class: "map-body", id: "map-body", role: "tabpanel", tabindex: "-1" }), stamp: h("p", { class: "stamp-past", role: "status", hidden: true }), time: h("section", { class: "time", "aria-label": "Look back in time" }) };
+  el.tabs = h("div", { class: "map-tabs", role: "tablist", "aria-label": "Map panel" });
+  el.side = h("section", { class: `map-side${nav.isSmall() ? " shut" : ""}`, "aria-label": "Map panel" },
+    h("div", { class: "map-find" }, h("form", { onsubmit: async (e) => {
+      e.preventDefault();
+      const name = find.value.trim();
+      if (!name) return;
+      try {
+        const g = await api(`/geocode?q=${encodeURIComponent(name)}`);
+        map.flyTo(g.lon, g.lat, 8);
+        toast(`Showing ${name}${g.state ? `, ${g.state}` : ""}. Press to save it as a place.`, { onclick: () => addPlace({ name, lat: g.lat, lon: g.lon, state: g.state, country: g.country }) });
+      } catch (err) { toast(err.message, { error: true }); }
+    } }, h("label", { class: "field-icon" }, icon("search"), find))), el.tabs, el.body);
+  root.append(h("h1", { class: "sr" }, "Disaster Map"), h("div", { class: "map-page" }, el.slot, el.stamp, el.side, el.time));
+  root.parentElement.style.setProperty("--map-top", `${root.parentElement.getBoundingClientRect().top}px`);
+  drawTabs();
+  const a = nav.params.a;
+  map.mountMap(el.slot, { region: a ? null : region, padding: { top: 30, bottom: 90, left: nav.isSmall() ? 20 : 350, right: 60 } }).then(() => { if (a) map.fitSelected(); });
   zonesFor = null;
   draw();
 }
-const check = (label, on, onchange, extra, mark) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: on, onchange: (e) => onchange(e.target.checked) }), mark, h("span", {}, label), extra !== undefined && h("b", {}, extra));
+function drawTabs() {
+  const shut = el.side.classList.contains("shut");
+  patch(el.tabs, TABS.filter(([k]) => k !== "time" || nav.isSmall()).map(([k, t]) => h("button", { role: "tab", "data-key": `tab-${k}`, "aria-controls": "map-body", "aria-selected": String(!shut && k === tab), onclick: () => {
+    const small = nav.isSmall(), again = k === tab && !el.side.classList.contains("shut");
+    tab = k;
+    el.side.classList.toggle("shut", small && again); // pressing the open tab puts the sheet away
+    el.side.parentElement.style.setProperty("--sheet", small && !again ? "min(62%,520px)" : "52px");
+    drawTabs();
+    draw();
+  } }, t)));
+}
+const check = (label, on, onchange, extra, mark) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: on, "data-key": `c-${typeof label === "string" ? label : label.textContent}`, onchange: (e) => onchange(e.target.checked) }), mark, h("span", {}, label), extra !== undefined && h("b", {}, extra));
 
+/** Alerts for the time shown: the live list, or what ADMS held at a past moment. */
+function pool() {
+  if (T.at === null) return state.incidents.filter((i) => inRegion(i, region) && phase(i) !== "ended");
+  return (T.data?.incidents ?? []).filter((i) => inRegion(i, region) && +new Date(i.first_seen) <= T.at && +new Date(i.last_seen) >= T.at - 6 * 60000);
+}
+const soonAt = (i) => +new Date(i.timestamp) > (T.at ?? Date.now()) + 60000;
+let shown = [];
 function draw() {
-  const all = state.incidents.filter((i) => inRegion(i, region) && phase(i) !== "ended");
-  const shown = all.filter((i) => !f.off.has(i.severity) && !f.hide.has(i.disaster_type) && (f.soon || phase(i) === "active"));
-  const n = countLevels(all), lost = shown.filter((i) => i.geometry === "none").length, v = map.getView();
-  const flip = (set, key, on) => { on ? set.delete(key) : set.add(key); draw(); };
-  patch(el.count, `${num(shown.length)} of ${num(all.length)} alerts shown.`, lost > 0 && ` ${num(lost)} ha${lost > 1 ? "ve" : "s"} no location and cannot be drawn.`);
-  patch(el.levels, SEVERITIES.map((s) => check(`${LEVELS[s].colour}, ${LEVELS[s].name.toLowerCase()}`, !f.off.has(s), (on) => flip(f.off, s, on), num(n[s]), h("i", { class: `swatch ${s}` }))));
-  const kinds = [...new Set(all.map((i) => i.disaster_type))].sort((a, b) => HAZARDS[a].localeCompare(HAZARDS[b]));
-  patch(el.hazards, kinds.length ? kinds.map((k) => check(hazardName({ disaster_type: k }), !f.hide.has(k), (on) => flip(f.hide, k, on), num(all.filter((i) => i.disaster_type === k).length), h("span", { class: "glyph" }, svg(glyphPath(k))))) : h("p", { class: "muted small" }, "No alerts to filter."));
-  patch(el.layers,
-    check("Source-issued areas", v.official, (on) => { map.setView({ official: on }); draw(); }), check("ADMS-estimated areas", v.estimate, (on) => { map.setView({ estimate: on }); draw(); }), check("Point events", v.point, (on) => { map.setView({ point: on }); draw(); }),
-    check("Scheduled warnings", f.soon, (on) => { f.soon = on; draw(); }),
-    selectedPlace() && check(`My place: ${selectedPlace().name}`, v.home, (on) => { map.setView({ home: on }); draw(); }),
-    check(radarTime ? `Rain radar at ${shortTime(radarTime)}` : "Rain radar", !!radarTime, setRadar));
+  const all = pool();
+  shown = all.filter((i) => !f.off.has(i.severity) && !f.hide.has(i.disaster_type) && (f.soon || !soonAt(i)));
   map.showIncidents(shown);
-  if (zonesFor !== state.updatedAt) {
+  drawBody(all);
+  drawTime();
+  if (T.at === null && zonesFor !== state.updatedAt) {
     zonesFor = state.updatedAt;
     api("/zones").then((z) => map.setZones(z.features)).catch(() => { zonesFor = null; toast("Warning areas could not be loaded. Only the points are shown.", { error: true }); });
   }
 }
-const legend = () => h("details", { class: "map-legend", open: !nav.isSmall() }, h("summary", {}, icon("list"), "How to read this map"), h("ul", {},
-  h("li", {}, h("i", { class: "k-official" }), h("span", {}, h("b", {}, "Solid area"), " Drawn by the agency")),
-  h("li", {}, h("i", { class: "k-estimate" }), h("span", {}, h("b", {}, "Dashed and hatched"), " Estimated by ADMS")),
-  h("li", {}, h("i", { class: "k-point" }), h("span", {}, h("b", {}, "Round marker"), " A point only, no area given")),
-  h("li", {}, h("i", { class: "k-square" }), h("span", {}, h("b", {}, "Square marker"), " Centre of a stated area")),
-  h("li", {}, h("i", { class: "k-home" }), h("span", {}, h("b", {}, "Blue dot"), " Your selected place"))),
-h("p", { class: "small muted" }, "Areas can miss places that are covered. Map lines come from OpenStreetMap and are not the Government of India's official boundaries."));
-
+function drawBody(all = pool()) {
+  if (tab === "time" && nav.isSmall()) return patch(el.body, el.time);
+  if (el.time.parentElement === el.body) el.side.after(el.time);
+  tab === "list" ? drawList() : drawLayers(all);
+}
+function drawList() {
+  if (el.body.contains(document.activeElement) && document.activeElement.type === "search") return patch(el.results, lines());
+  const find = h("input", { type: "search", placeholder: "Search this list", "aria-label": "Search the alerts on the map", oninput: (e) => { text = e.target.value; patch(el.results, lines()); } });
+  find.value = text;
+  el.results = h("div", { class: "stack tight" });
+  patch(el.body, h("label", { class: "field-icon" }, icon("search"), find), check("Only what the map shows now", only, (on) => { only = on; patch(el.results, lines()); }), el.results);
+  patch(el.results, lines());
+}
+function lines() {
+  const t = text.trim().toLowerCase(), list = shown.filter((i) => (!t || `${i.title} ${i.location} ${hazardName(i)}`.toLowerCase().includes(t)) && (!only || map.inView(i))).sort(byWorst);
+  return [h("p", { class: "small muted", role: "status" }, `${num(list.length)} alert${list.length === 1 ? "" : "s"}`),
+    list.length ? h("ul", { class: "map-list" }, list.slice(0, 80).map(alertLine)) : empty("Nothing to list", "Show more levels or hazards under Layers, or choose World."), list.length > 80 && h("p", { class: "small muted" }, "The first 80 are listed. Search to find others.")];
+}
+function drawLayers(all) {
+  const n = countLevels(all), lost = shown.filter((i) => i.geometry === "none").length, v = map.getView(), s = map.settings();
+  const flip = (set, key, on) => { on ? set.delete(key) : set.add(key); draw(); };
+  const kinds = [...new Set(all.map((i) => i.disaster_type))].sort((a, b) => HAZARDS[a].localeCompare(HAZARDS[b]));
+  const part = (title, ...kids) => h("section", { class: "stack tight" }, h("h2", {}, title), ...kids);
+  patch(el.body,
+    h("div", { class: "row spread" }, seg("Region", [["IN", "India"], ["ALL", "World"]], region, (r) => { region = r; saved.set("region", r); draw(); map.viewRegion(r); }),
+      map.supported() && seg("Shape", [["3d", "3D"], ["2d", "2D"]], s.mode, (m) => map.setMode(m))),
+    h("p", { class: "small muted", role: "status" }, `${num(shown.length)} of ${num(all.length)} alerts shown.`, lost > 0 && ` ${num(lost)} ha${lost > 1 ? "ve" : "s"} no location and cannot be drawn.`),
+    map.supported() && part("Background", h("div", { class: "looks", role: "group", "aria-label": "Background" }, Object.entries(LOOKS).map(([k, [name, what]]) => h("button", { class: `look-${k}`, title: what, "data-key": `look-${k}`, "aria-pressed": String(!s.light && s.look === k), onclick: () => map.setLook({ look: k, light: false }) }, name))),
+      h("p", { class: "small muted" }, s.light ? "Low-data picture: no borders or names, and nothing is downloaded." : LOOKS[s.look][1]),
+      check("Low-data map", s.light, (on) => map.setLook({ light: on }))),
+    part("Level", h("div", { class: "checks" }, SEVERITIES.map((x) => check(level(x), !f.off.has(x), (on) => flip(f.off, x, on), num(n[x]))))),
+    part("Hazard", h("div", { class: "checks" }, kinds.length ? kinds.map((k) => check(HAZARDS[k], !f.hide.has(k), (on) => flip(f.hide, k, on), num(all.filter((i) => i.disaster_type === k).length), h("span", { class: "glyph" }, svg(glyphPath(k))))) : h("p", { class: "muted small" }, "No alerts to filter."))),
+    part("Layers", h("div", { class: "checks" },
+      check("Source-issued areas", v.official, (on) => { map.setView({ official: on }); draw(); }), check("ADMS-estimated areas", v.estimate, (on) => { map.setView({ estimate: on }); draw(); }), check("Point events", v.point, (on) => { map.setView({ point: on }); draw(); }),
+      check("Scheduled warnings", f.soon, (on) => { f.soon = on; draw(); }),
+      selectedPlace() && check(`My place: ${selectedPlace().name}`, v.home, (on) => { map.setView({ home: on }); draw(); }),
+      map.supported() && check(radarTime ? `Rain radar, picture from ${shortTime(radarTime)}` : "Rain radar", !!radarTime, setRadar))),
+    part("How to read this map", h("ul", { class: "keys" },
+      [["k-official", "Solid area", "drawn by the agency"], ["k-estimate", "Dashed and hatched", "estimated by ADMS"], ["k-point", "Round marker", "a point only, no area given"], ["k-square", "Square marker", "centre of a stated area"], ["k-home", "Blue dot", "your selected place"]].map(([c, b, t]) => h("li", {}, h("i", { class: c }), h("span", {}, h("b", {}, b), `: ${t}`)))),
+      h("p", { class: "small muted" }, "A second ring marks the severe level. Areas can miss places that are covered. Borders come from OpenStreetMap and are not the Government of India's official boundaries.")));
+}
 async function setRadar(on) {
   clearInterval(radarTimer);
   try {
@@ -70,4 +120,72 @@ async function setRadar(on) {
   if (nav.view === "map") draw();
 }
 
-export default { mount, update: (e) => { if (["feed", "places", "offline"].includes(e)) draw(); } };
+/* Looking back. Shows what ADMS held at each moment, and only that. */
+const MIN = 60000;
+const RANGES = { 1: ["Last hour", 5 * MIN], 6: ["Last 6 hours", 15 * MIN], 24: ["Last 24 hours", 60 * MIN], 168: ["Last 7 days", 360 * MIN], own: ["Choose dates", 0] };
+const T = { at: null, range: "24", from: 0, to: 0, step: 60 * MIN, data: null, timer: null, speed: 1, own: null };
+const full = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+function stop() { clearInterval(T.timer); T.timer = null; }
+function frame() {
+  if (T.range === "own" && T.own) { [T.from, T.to] = T.own; T.step = Math.max(30 * MIN, Math.ceil((T.to - T.from) / 60 / (30 * MIN)) * 30 * MIN); } else { T.to = Date.now(); T.from = T.to - (+T.range || 24) * 60 * MIN; T.step = RANGES[T.range]?.[1] || 60 * MIN; }
+}
+async function begin(at) {
+  frame();
+  const days = Math.min(365, Math.ceil((Date.now() - T.from) / 864e5) + 1);
+  if (!T.data || T.data.days < days) {
+    try { T.data = await api(`/history?days=${days}`); } catch (e) { toast(e.message, { error: true }); return false; }
+  }
+  T.at = Math.max(T.from, Math.min(T.to, at ?? T.from));
+  return true;
+}
+function live() { stop(); T.at = null; T.data = null; zonesFor = null; draw(); }
+const read = (at) => T.data?.checks.some((c) => c.ok && c.hour === new Date(at).toISOString().slice(0, 13));
+function go(at) {
+  if (at >= T.to) { stop(); at = T.to; }
+  T.at = Math.max(T.from, at);
+  draw();
+}
+async function play() {
+  if (T.timer) { stop(); return drawTime(); }
+  if (T.at === null || T.at >= T.to) { if (!(await begin())) return; }
+  T.timer = setInterval(() => (nav.view === "map" && !document.hidden ? go(T.at + T.step) : stop()), 1100 / T.speed);
+  draw();
+}
+const step = (d) => async () => { stop(); if (T.at === null) { if (!(await begin(Date.now() - RANGES[T.range][1]))) return; draw(); } else go(T.at + d * T.step); };
+function drawTime() {
+  const past = T.at !== null;
+  if (!past) frame();
+  el.time.classList.toggle("past", past);
+  const gap = past && !read(T.at);
+  el.stamp.hidden = !past;
+  el.stamp.textContent = past ? `Historical: ${full.format(new Date(T.at))}` : "";
+  const b = (id, ic, label, onclick) => h("button", { class: "icon-btn", id: `t-${id}`, "aria-label": label, title: label, onclick }, icon(ic));
+  const n = Math.max(1, Math.round((T.to - T.from) / T.step)), marks = past && T.data ? Array.from({ length: n }, (_, k) => { const at = T.from + (k + 0.5) * T.step; return { at, n: read(at) ? T.data.incidents.filter((i) => inRegion(i, region) && +new Date(i.first_seen) <= at && +new Date(i.last_seen) >= at - 6 * MIN).length : null }; }) : [];
+  const top = Math.max(1, ...marks.map((m) => m.n ?? 0));
+  const slider = past && h("input", { type: "range", id: "t-range", "aria-label": "Moment shown", "aria-valuetext": full.format(new Date(T.at)), min: String(T.from), max: String(T.to), step: String(T.step), value: String(T.at), oninput: (e) => { stop(); go(+e.target.value); } });
+  const day = (ms) => new Date(ms - new Date().getTimezoneOffset() * MIN).toISOString().slice(0, 10);
+  const own = !past && T.range === "own" && h("form", { class: "time-row", onsubmit: async (e) => {
+    e.preventDefault();
+    const [a, z] = [...e.target.querySelectorAll("input")].map((i) => i.value);
+    const from = +new Date(`${a}T00:00:00`), to = Math.min(Date.now(), +new Date(`${z}T23:59:59`));
+    if (!(from < to)) return toast("Choose a first day that is before the last day.", { error: true });
+    T.own = [from, to];
+    if (await begin()) draw();
+  } }, h("label", { class: "inline" }, "From", h("input", { type: "date", required: true, max: day(Date.now()), value: day(Date.now() - 2 * 864e5) })), h("label", { class: "inline" }, "to", h("input", { type: "date", required: true, max: day(Date.now()), value: day(Date.now()) })), h("button", { class: "btn small-btn" }, "Show"));
+  patch(el.time,
+    h("div", { class: "time-row" },
+      h("p", { role: "status" }, past ? [h("b", {}, "Historical. "), gap ? "ADMS was not reading then, so there is no data." : `${num(shown.length)} alerts held by ADMS`] : "Showing live data"),
+      h("select", { id: "t-pick", "aria-label": "Period to look back over", onchange: (e) => { stop(); T.range = e.target.value; T.at = null; T.data = null; draw(); } }, Object.entries(RANGES).map(([k, [t]]) => h("option", { value: k, selected: k === T.range }, t))),
+      b("back", "skip-back", "Earlier", step(-1)), b("play", T.timer ? "pause" : "play", T.timer ? "Pause" : "Play", play), b("next", "skip-forward", "Later", step(1)),
+      past && h("select", { id: "t-speed", "aria-label": "Speed", onchange: (e) => { T.speed = +e.target.value; if (T.timer) { stop(); play(); } } }, [1, 2, 4].map((x) => h("option", { value: String(x), selected: x === T.speed }, `${x}×`))),
+      past && h("button", { class: "btn small-btn", id: "t-live", onclick: live }, "Back to live")),
+    own, past && h("div", { class: "time-track", "aria-hidden": "true" }, marks.map((m) => h("i", { class: `${m.n === null ? "gap" : ""} ${Math.abs(m.at - T.at) <= T.step / 2 ? "on" : ""}`, style: `height:${m.n === null ? 100 : Math.max(6, (m.n / top) * 100)}%` }))), slider,
+    past && h("p", { class: "small muted" }, "Steps through ADMS's own record. Nothing is filled in between checks, and hatched stretches have no data. Drawn areas are the latest known."));
+  if (past) { const s = el.time.querySelector("#t-range"); if (s) s.value = String(T.at); }
+}
+
+export default { mount, update: (e) => {
+  if (["feed", "places", "offline"].includes(e) && T.at === null) draw();
+  if (e === "looks") drawBody();
+  if (e === "moved" && tab === "list" && only && el.results?.isConnected) patch(el.results, lines());
+} };

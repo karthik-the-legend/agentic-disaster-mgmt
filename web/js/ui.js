@@ -109,8 +109,18 @@ export const safeUrl = (u) => (/^https?:\/\//i.test(u ?? "") ? u : null);
 
 export function toast(message, { error = false, onclick } = {}) {
   const el = h(onclick ? "button" : "div", { class: `toast${error ? " error" : ""}`, onclick: onclick && (() => { onclick(); el.remove(); }) }, message);
-  document.getElementById("toasts").append(el);
+  const box = document.getElementById("toasts");
+  if (box.children.length > 3) box.firstChild.remove();
+  box.append(el);
   setTimeout(() => el.remove(), onclick ? 12000 : 5000);
+}
+
+/** Saves rows as a CSV file. A leading =, +, - or @ is defused, or a spreadsheet would run it. */
+export function saveCsv(name, head, rows) {
+  const cell = (v) => { const t = String(v ?? ""), safe = /^[=+\-@\t\r]/.test(t) && Number.isNaN(Number(t)) ? `'${t}` : t; return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe; };
+  const url = URL.createObjectURL(new Blob(["\ufeff", [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));
+  h("a", { href: url, download: `${name}-${new Date().toISOString().slice(0, 10)}.csv` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 /** "2 days 4 h", "5 h 20 min", "12 min" */

@@ -2,7 +2,7 @@
 
 ![Python](https://img.shields.io/badge/python-3.11-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Tests](https://img.shields.io/badge/tests-206%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-218%20passing-brightgreen)
 
 ADMS shows current disaster alerts for India and the world on one live map.
 Open an incident and AI agents summarise it, suggest resources and draft the
@@ -11,11 +11,13 @@ the drafts.
 
 **It supports decisions and never sends an alert.** Every output is a draft.
 
-![Dashboard](screenshots/app-dashboard.png)
+![The Disaster Map, a 3D Earth with alerts](screenshots/app-map.png)
 
-| An alert, with what to do | Phone |
+| Overview | Phone |
 |---|---|
-| ![An open alert](screenshots/app-live.png) | <img src="screenshots/app-phone.png" alt="Phone layout" width="220"> |
+| ![Overview](screenshots/app-dashboard.png) | <img src="screenshots/app-phone.png" alt="Phone layout" width="220"> |
+
+These pictures show saved sample alerts, not current ones.
 
 ## Start it
 
@@ -32,7 +34,7 @@ python run_app.py
 ```
 
 The app opens in its own window at http://localhost:8000. To install it, open
-the System tab and choose Install (Chrome or Edge).
+Settings and choose Install (Chrome or Edge).
 
 | Option | What it does |
 |---|---|
@@ -51,9 +53,14 @@ For hospitals near an incident, run `python scripts/download_hospitals.py` once
 
 ## What it does
 
-- **Dashboard**: a warning flow from severity to hazard, the time left on the worst
-  warning for your place, what starts next, and the state of each source.
-  Colour is used only for severity.
+- **Overview**: your place first, then the map, what is active and the state of
+  each source. Colour is used only for severity.
+- **Disaster Map**: a 3D Earth or a flat map with standard, dark, satellite,
+  terrain and low-data looks, a list of the same alerts, and a slider that
+  looks back through what ADMS recorded. A simple map replaces it on computers
+  that cannot draw 3D.
+- **Search** with Ctrl+K finds pages, alerts, places and guides.
+- **Places compared**, and **exports** as CSV, PNG and CAP drafts.
 - **Is my area affected?** Enter a town and the first thing on screen is the
   answer: the worst warning that may cover it, and when it starts or ends.
 - **What to do**: each alert says what its colour asks of you, gives short do's
@@ -85,9 +92,14 @@ For hospitals near an incident, run `python scripts/download_hospitals.py` once
 | [NASA EONET](https://eonet.gsfc.nasa.gov) | Volcanoes, storms and fires seen from space |
 
 Weather is from Open-Meteo, place names and populations from GeoNames
-(CC BY 4.0), and the map from OpenFreeMap and OpenStreetMap contributors. Rain radar is from
+(CC BY 4.0), the map from OpenFreeMap and OpenStreetMap
+contributors, and the satellite picture from NASA GIBS. Rain radar is from
 [RainViewer](https://www.rainviewer.com/api.html), free for personal, educational
 and small-scale use; a larger deployment needs its own arrangement.
+
+Every licence, credit and outside service is listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The redesign is described in
+[docs/REDESIGN.md](docs/REDESIGN.md).
 
 ---
 
@@ -191,11 +203,14 @@ class CyclonePlugin(DisasterPlugin):
 ## 🧪 Tests
 
 ```bash
-python -m pytest tests -q       # 206 tests, no network needed
+python -m pytest tests -q       # 218 tests, no network needed
 
-# With the app running: every view in light, dark and phone sizes, checked for
-# script errors, sideways scrolling and accessibility (axe-core). Needs Chrome.
-cd scripts/ui_check && npm install && npm run check
+# The screens, in Chrome, on a practice copy with saved sample alerts. It calls no
+# source and no AI service. Run the first line in one window, the others in another.
+python scripts/ui_check/practice.py
+cd scripts/ui_check && npm install
+npm run check -- http://localhost:8347 light,dark,phone,tablet
+npm run check -- http://localhost:8347 sizes,offline,map,response,choices,site,speed
 ```
 
 `scripts/smoke/` holds manual checks that call live APIs and use your quota.
@@ -205,6 +220,5 @@ The original Streamlit dashboard is still in `ui/dashboard.py`
 
 ## 📄 License
 
-MIT. See [LICENSE](LICENSE). MapLibre GL and the Archivo font keep their own
-licences in `web/vendor` and `web/fonts`. Icons are from
-[Lucide](https://lucide.dev) (ISC).
+MIT. See [LICENSE](LICENSE). Everything made by others is listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -71,14 +71,19 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 # ─── App Setup ────────────────────────────────────────────────────────────────
+def _warm_up():
+    """Reads the large files before the first click, one by one so that pages stay quick."""
+    nearest_place(20.6, 79.0)
+    find_nearest_resources(20.6, 79.0, 1.0)
+    store.warm_up()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     tasks = []
     if FEED_ENABLED:
         tasks.append(asyncio.create_task(feed.run_forever(FEED_INTERVAL_SECONDS, _after_poll, _announce_start)))
-    # The facilities file takes seconds to parse; do it before the first click.
-    tasks.append(asyncio.create_task(asyncio.to_thread(find_nearest_resources, 20.6, 79.0, 1.0)))
-    tasks.append(asyncio.create_task(asyncio.to_thread(store.warm_up)))
+    tasks.append(asyncio.create_task(asyncio.to_thread(_warm_up)))
     yield
     for t in tasks:
         t.cancel()
@@ -731,6 +736,28 @@ def _km_to_area(area, lat: float, lon: float) -> float:
     return min(flat.distance(Point((lon + turn) * k, lat)) for turn in (-360, 0, 360)) * 111.2
 
 
+_shapes: dict[str, tuple[object, object]] = {}
+
+
+def _kept_shape(incident_id: str, source, make):
+    """A shape made from source, kept until the source is replaced."""
+    kept = _shapes.get(incident_id)
+    if kept is None or kept[0] is not source:
+        if len(_shapes) > 3000:
+            _shapes.clear()
+        kept = _shapes[incident_id] = (source, make())
+    return kept[1]
+
+
+def _surely_beyond(area, lat: float, lon: float, km: float) -> bool:
+    """True when even the box around the area is farther than km. Same scale as _km_to_area."""
+    minx, miny, maxx, maxy = area.bounds
+    k = max(math.cos(math.radians(lat)), 0.01)
+    dy = max(miny - lat, 0, lat - maxy)
+    dx = min(max(minx - x, 0, x - maxx) for x in (lon - 360, lon, lon + 360)) * k
+    return math.hypot(dx, dy) * 111.2 > km
+
+
 def _near(lat: float, lon: float, incidents: list[IncidentReport]) -> list[dict]:
     """
     Which warnings cover a place, and which are close. The agency's own outline
@@ -744,14 +771,18 @@ def _near(lat: float, lon: float, incidents: list[IncidentReport]) -> list[dict]
     for incident in incidents:
         outline = _official_outline(incident)
         if outline:
-            distance = _km_to_area(shape(outline), lat, lon)
+            area = _kept_shape(incident.id, outline, lambda o=outline: shape(o))
+            if _surely_beyond(area, lat, lon, 301):
+                continue
+            distance = _km_to_area(area, lat, lon)
             inside, edge = distance <= EDGE_KM, 0 < distance <= EDGE_KM
         elif incident.has_coordinates():
             distance, edge = haversine_distance_km(lat, lon, incident.lat, incident.lon), False
             if distance > 1500:
                 continue
             done = _package_cache.get(incident.id) or {}
-            zone = shape(done.get("impact_zone_geojson") or zone_from_incident(incident)[0])
+            drawn = done.get("impact_zone_geojson")
+            zone = shape(drawn) if drawn else _kept_shape(incident.id, incident, lambda i=incident: shape(zone_from_incident(i)[0]))
             # Zones may run past +/-180 (see geo_utils.unwrap_longitude).
             inside = any(contains_xy(zone, lon + turn, lat) for turn in (-360, 0, 360))
         else:
@@ -892,7 +923,11 @@ async def _run_analysis(incident: IncidentReport) -> None:
         await manager.broadcast({"type": "run", "data": run})
 
     async def on_progress(step: str, state: str, detail: str = ""):
-        run["steps"][step] = {"state": state, "detail": detail}
+        now, before = datetime.now(timezone.utc).isoformat(), run["steps"].get(step, {})
+        times = {"started_at": before.get("started_at") or now}
+        if state != "running":
+            times["ended_at"] = now
+        run["steps"][step] = {"state": state, "detail": detail, **times}
         await publish()
 
     try:
@@ -908,6 +943,9 @@ async def _run_analysis(incident: IncidentReport) -> None:
         # Never echo the raw exception to clients (see the map endpoint).
         logger.exception(f"Analysis of {incident.id} failed: {e!r}")
         run["state"] = "failed"
+        for step in run["steps"].values():
+            if step["state"] == "running":
+                step["state"] = "failed"
     await publish()
 
 

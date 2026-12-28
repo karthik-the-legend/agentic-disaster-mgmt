@@ -30,7 +30,7 @@ export function tip(el, text) {
 
 export const countLevels = (items) => Object.fromEntries(SEVERITIES.map((s) => [s, items.filter((i) => i.severity === s).length]));
 export const legend = (rows) => h("ul", { class: "key" }, rows.map(([cls, text]) => h("li", { class: cls }, h("i"), text)));
-export const levelLegend = () => legend(SEVERITIES.map((s) => [s, `${LEVELS[s].colour}, ${LEVELS[s].name.toLowerCase()}`]));
+export const levelLegend = () => legend(SEVERITIES.map((s) => [s, `${LEVELS[s].name} (${LEVELS[s].colour.toLowerCase()})`]));
 
 /** The same numbers as a table, for screen readers and for copying. */
 export const asTable = (head, rows) => h("details", { class: "table-view" }, h("summary", {}, "Show as table"),
@@ -59,11 +59,11 @@ export function donut(items, caption, percent) {
     const arc = draw("circle", { cx: 70, cy: 70, r: R, fill: "none", stroke: `var(--${s})`, "stroke-width": W, "stroke-linecap": round ? "round" : "butt", "stroke-dasharray": `${len - gap} ${C - len + gap}`, "stroke-dashoffset": -(at + gap / 2), transform: "rotate(-90 70 70)" });
     if (s === most) { const a = ((at + len / 2) / C) * 2 * Math.PI; tag = h("span", { class: `donut-tag ${s}`, "aria-hidden": "true", style: `left:${50 + 43 * Math.sin(a)}%;top:${50 - 43 * Math.cos(a)}%` }, h("i"), `${num(n[s])} (${share(s)})`); }
     at += len;
-    return tip(arc, `${LEVELS[s].colour}, ${LEVELS[s].name.toLowerCase()}: ${num(n[s])} (${share(s)})`);
+    return tip(arc, `${LEVELS[s].name} (${LEVELS[s].colour.toLowerCase()}): ${num(n[s])} (${share(s)})`);
   });
   return h("div", { class: "donut" },
     h("div", { class: "donut-art" }, draw("svg", { viewBox: "0 0 140 140", "aria-hidden": "true" }, draw("circle", { cx: 70, cy: 70, r: R, fill: "none", stroke: "var(--raised)", "stroke-width": W }), ...arcs), h("p", {}, h("b", {}, num(total)), h("span", {}, caption)), used.length > 1 && tag),
-    h("ul", { class: "donut-key" }, SEVERITIES.map((s) => h("li", { class: s }, h("span", {}, `${LEVELS[s].colour}, ${LEVELS[s].name.toLowerCase()}`), h("span", {}, h("b", {}, percent ? (total ? share(s) : "0%") : num(n[s])), !percent && h("small", {}, `/${num(total)}`)), h("div", {}, n[s] > 0 && h("i", { style: `width:${(n[s] / total) * 100}%` }))))));
+    h("ul", { class: "donut-key" }, SEVERITIES.map((s) => h("li", { class: s }, h("span", {}, `${LEVELS[s].name} (${LEVELS[s].colour.toLowerCase()})`), h("span", {}, h("b", {}, percent ? (total ? share(s) : "0%") : num(n[s])), !percent && h("small", {}, `/${num(total)}`)), h("div", {}, n[s] > 0 && h("i", { style: `width:${(n[s] / total) * 100}%` }))))));
 }
 
 /** A curve that never rises above or falls below the points it joins. */
@@ -125,4 +125,13 @@ export function strips(rows, labels) {
   return [h("div", { class: "scroll-x", tabindex: "0", role: "region", "aria-label": "Source availability" }, h("div", { class: "strips" }, rows.map((r) => h("div", { class: "strip" }, h("span", {}, r.label),
     h("div", { class: "cells" }, r.cells.map((c, n) => tip(h("i", { class: c === null ? "none" : c >= 0.999 ? "full" : c > 0 ? "part" : "zero" }), `${r.label}, ${labels[n]}: ${c === null ? "no checks made" : `${Math.round(c * 100)}% of checks answered`}`)))))),
     ), asTable(["Time", ...rows.map((r) => r.label)], labels.map((l, n) => [l, ...rows.map((r) => (r.cells[n] === null ? "No checks" : `${Math.round(r.cells[n] * 100)}%`))]))];
+}
+
+/** A calendar of squares. One blue, light to strong; a square with no data is hatched. */
+export function grid(rows, cols, { unit }) {
+  const max = Math.max(1, ...rows.flatMap((r) => r.cells.map((c) => c ?? 0)));
+  return [h("div", { class: "scroll-x", tabindex: "0", role: "region", "aria-label": "Calendar of alerts" }, h("div", { class: "heat" },
+    rows.map((r) => h("div", { class: "heat-row" }, h("span", {}, r.label), r.cells.map((c, n) => tip(h("i", { class: c === null ? "none" : "", style: c === null ? null : `--n:${c ? Math.round(18 + 82 * Math.sqrt(c / max)) : 0}%` }), `${r.label}, ${cols[n]}: ${c === null ? "no data" : `${num(c)} ${unit}`}`)))),
+    h("div", { class: "heat-row heat-cols", "aria-hidden": "true" }, h("span"), cols.map((c, n) => h("small", {}, n % 3 ? "" : c))))),
+  asTable(["Day", ...cols], rows.map((r) => [r.label, ...r.cells.map((c) => (c === null ? "No data" : num(c)))]))];
 }

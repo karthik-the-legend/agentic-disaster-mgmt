@@ -9,8 +9,10 @@ export const DISCLAIMER = "ADMS is not an official warning service. Its warning 
 export const disclaimer = (short) => h("aside", { class: "disclaimer" }, icon("info"),
   h("p", {}, short ?? DISCLAIMER, " ", h("a", { href: "https://sachet.ndma.gov.in/", target: "_blank", rel: "noopener noreferrer" }, "Open SACHET")));
 
-/** Colour is never the only sign: the level is always written out too. */
-export const level = (s, solid) => h("span", { class: `level ${s}${solid ? " solid" : ""}` }, h("i"), `${LEVELS[s].colour}, ${LEVELS[s].name.toLowerCase()}`);
+/** Colour is never the only sign: each level has its own symbol and is written out. */
+export const LEVEL_ICON = { critical: "octagon-alert", high: "triangle-alert", medium: "circle-alert", low: "info" };
+export const levelName = (s) => `${LEVELS[s].name} (${LEVELS[s].colour.toLowerCase()})`;
+export const level = (s, solid) => h("span", { class: `level ${s}${solid ? " solid" : ""}` }, icon(LEVEL_ICON[s]), levelName(s));
 export const sourceSeverity = (i) => i.source_severity ?? null;
 
 export const GEOMETRY = {
@@ -60,9 +62,11 @@ export const alertLine = (i) => h("li", {}, h("button", { class: "line", "data-i
   h("span", { class: "line-main" }, h("b", {}, i.title), h("span", { class: "muted" }, `${LEVELS[i.severity].name} · ${agency(i)}`)),
   h("span", { class: "line-end" }, phaseText(i))));
 
-export const empty = (title, text, ...more) => h("div", { class: "empty" }, h("h2", {}, title), text && h("p", {}, text), ...more);
+/** Never says that a place is safe. */
+export const NO_MATCH = "No matching warning found in the available data.";
+export const empty = (title, text, ...more) => h("div", { class: "empty" }, icon("info"), h("h2", {}, title), text && h("p", {}, text), ...more);
 export const skeleton = (n = 3) => Array.from({ length: n }, () => h("div", { class: "loading" }));
-export const pageHead = (title, sub, ...tools) => h("header", { class: "page-head" }, h("div", {}, h("h1", {}, title), sub && h("p", { class: "muted" }, sub)), tools.length > 0 && h("div", { class: "row tools" }, ...tools));
+export const pageHead = (title, sub, ...tools) => h("header", { class: "page-head" }, h("div", {}, h("h1", {}, title), sub && h("p", {}, sub)), tools.length > 0 && h("div", { class: "row tools" }, ...tools));
 export const card = (title, { tools, cls = "", id } = {}, ...body) => h("section", { class: `card ${cls}`, id },
   (title || tools) && h("div", { class: "card-head" }, h("h2", {}, title), tools), ...body);
 export const seg = (label, options, value, onchange) => h("div", { class: "seg", role: "group", "aria-label": label }, options.map(([k, text]) =>

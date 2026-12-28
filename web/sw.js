@@ -1,16 +1,22 @@
 // Keeps the app opening, with its last known data, when the network is down.
-const SHELL = "adms-shell-v6";
+const SHELL = "adms-shell-v7";
 const DATA = "adms-data-v1";
 const FILES = [
-  "/", "/web/css/app.css", "/web/css/tokens.css", "/web/css/views.css", "/web/manifest.webmanifest",
-  "/web/js/alerts.js", "/web/js/app.js", "/web/js/charts.js", "/web/js/drawer.js", "/web/js/guidance.js",
-  "/web/js/icons.js", "/web/js/map.js", "/web/js/nav.js", "/web/js/places.js", "/web/js/plan.js", "/web/js/report.js",
-  "/web/js/store.js", "/web/js/ui.js", "/web/js/views/about.js", "/web/js/views/activity.js", "/web/js/views/alerts.js",
-  "/web/js/views/analytics.js", "/web/js/views/assistant.js", "/web/js/views/map.js", "/web/js/views/overview.js",
-  "/web/js/views/places.js", "/web/js/views/response.js", "/web/js/views/safety.js", "/web/js/views/settings.js",
-  "/web/js/views/sources.js", "/web/vendor/maplibre-gl.mjs", "/web/vendor/maplibre-gl-worker.mjs",
-  "/web/vendor/maplibre-gl.css", "/web/fonts/inter-latin.woff2", "/web/icons/icon.svg", "/web/icons/icon-192.png",
+  "/", "/web/css/app.css", "/web/css/map.css", "/web/css/tokens.css",
+  "/web/css/views.css", "/web/js/alerts.js", "/web/js/app.js", "/web/js/basemap.js",
+  "/web/js/charts.js", "/web/js/drawer.js", "/web/js/find.js", "/web/js/flat.js",
+  "/web/js/guidance.js", "/web/js/history.js", "/web/js/icons.js", "/web/js/map.js",
+  "/web/js/nav.js", "/web/js/places.js", "/web/js/plan.js", "/web/js/report.js",
+  "/web/js/scenes.js", "/web/js/store.js", "/web/js/ui.js", "/web/js/views/about.js",
+  "/web/js/views/activity.js", "/web/js/views/alerts.js", "/web/js/views/analytics.js", "/web/js/views/assistant.js",
+  "/web/js/views/map.js", "/web/js/views/overview.js", "/web/js/views/places.js", "/web/js/views/response.js",
+  "/web/js/views/safety.js", "/web/js/views/settings.js", "/web/js/views/sources.js", "/web/js/views/welcome.js",
+  "/web/manifest.webmanifest", "/web/vendor/maplibre-gl.mjs", "/web/vendor/maplibre-gl-worker.mjs", "/web/vendor/maplibre-gl.css",
+  "/web/icons/icon.svg", "/web/icons/icon-192.png", "/web/fonts/inter-latin.woff2", "/web/fonts/manrope-latin.woff2",
+  "/web/fonts/plex-mono-latin.woff2",
 ];
+// The simple picture of the Earth, zoom levels 0 to 3, so the map opens offline too.
+for (let z = 0; z < 4; z++) for (let x = 0; x < 2 ** z; x++) for (let y = 0; y < 2 ** z; y++) FILES.push(`/web/earth/${z}/${x}/${y}.webp`);
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

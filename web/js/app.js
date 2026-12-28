@@ -1,69 +1,103 @@
-// The frame around every view: navigation, status bar, banners and routing.
+// The frame around every view: navigation, status, banners and routing.
 import { h, icon, patch, toast, ago, clock, span, cap } from "./ui.js";
 import { state, saved, on, emit, loadFeed, loadSystem, loadRecords, refreshNow, connect, distanceKm, isStale, dataTime } from "./store.js";
 import { nav, href, parse } from "./nav.js";
-import { RANK } from "./alerts.js";
+import { RANK, DISCLAIMER } from "./alerts.js";
+import { HELPLINES } from "./guidance.js";
 import { places, selectedPlace, selectPlace, checkPlaces, keyOf, assess } from "./places.js";
 import * as map from "./map.js";
 import * as drawer from "./drawer.js";
 import { openReport, reopenReport } from "./report.js";
+import { openFind, setActions } from "./find.js";
+import welcome from "./views/welcome.js";
 import overview from "./views/overview.js";
-import alerts from "./views/alerts.js";
-import mapView from "./views/map.js";
-import placesView from "./views/places.js";
-import analytics from "./views/analytics.js";
-import safety from "./views/safety.js";
-import response from "./views/response.js";
-import assistant from "./views/assistant.js";
-import activity from "./views/activity.js";
-import sources from "./views/sources.js";
-import settings from "./views/settings.js";
-import about from "./views/about.js";
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
-const small = matchMedia("(max-width:860px)");
+const small = matchMedia("(max-width:860px)"), night = matchMedia("(prefers-color-scheme:dark)");
 
-const VIEWS = { overview, alerts, map: mapView, places: placesView, analytics, safety, response, assistant, activity, sources, settings, about };
+// Pages other than the first are fetched when they are opened.
+const VIEWS = { welcome, overview };
 const MENU = [
-  ["Monitor", [["overview", "layout-dashboard", "Overview"], ["alerts", "triangle-alert", "Live Alerts"], ["map", "map", "Disaster Map"], ["places", "map-pin", "My Places"], ["analytics", "chart-column", "Hazard Analytics"]]],
-  ["Prepare and respond", [["safety", "shield-check", "Safety Information"], ["response", "siren", "Response Centre"], ["assistant", "bot", "AI Assistant"]]],
+  ["Monitor", [["overview", "layout-dashboard", "Overview"], ["alerts", "triangle-alert", "Live Alerts"], ["map", "globe", "Disaster Map"], ["places", "map-pin", "My Places"], ["analytics", "chart-column", "Hazard Analytics"]]],
+  ["Prepare and respond", [["safety", "shield-check", "Safety Guide"], ["response", "siren", "Response Centre"], ["assistant", "waypoints", "AI Assistant"]]],
   ["System", [["activity", "history", "Activity History"], ["sources", "database", "Data Sources"], ["settings", "settings", "Settings"], ["about", "info", "About ADMS"]]],
 ];
+const LABEL = { welcome: "Welcome", ...Object.fromEntries(MENU.flatMap(([, i]) => i).map(([v, , label]) => [v, label])) };
 const OLD_TABS = { dash: "overview", live: "alerts", map: "map", review: "response", watch: "places", system: "sources" };
 
 /* Theme */
-function applyTheme(theme) {
-  if (theme) { root.dataset.theme = theme; localStorage.setItem("adms.theme", theme); }
-  const dark = root.dataset.theme === "dark";
-  root.toggleAttribute("data-dark", dark);
+const theme = () => localStorage.getItem("adms.theme") ?? "system";
+function applyTheme(next) {
+  if (next) localStorage.setItem("adms.theme", next);
+  const dark = theme() === "system" ? night.matches : theme() === "dark", was = root.dataset.theme;
+  root.dataset.theme = dark ? "dark" : "light";
   $("theme").replaceChildren(icon(dark ? "sun" : "moon"));
-  document.querySelector("meta[name=theme-color]").content = dark ? "#101113" : "#f3f5f7";
-  if (theme) { map.restyleMap(); emit("theme"); }
+  document.querySelector("meta[name=theme-color]").content = dark ? "#070d18" : "#f3f6fa";
+  if (was !== root.dataset.theme) map.restyleMap();
+  if (next) emit("theme");
 }
-$("theme").onclick = () => applyTheme(root.dataset.theme === "dark" ? "light" : "dark");
+night.addEventListener("change", () => applyTheme());
 on("set-theme", applyTheme);
 
 /* Navigation */
-const MAIN = ["overview", "alerts", "map", "places"], LABEL = Object.fromEntries(MENU.flatMap(([, i]) => i).map(([v, , label]) => [v, label]));
-const link = ([view, ic, label]) => h("a", { href: href(view), "data-view": view }, icon(ic), h("span", {}, label), view === "response" && h("b", { class: "count", "data-waiting": "", hidden: true }));
-$("side").append(...MENU.map(([group, items]) => h("div", { class: "side-group" }, h("p", {}, group), items.map(link))),
-  h("div", { class: "side-foot" }, h("p", { id: "local", title: "This copy of ADMS runs on your own computer. It is not a public service." }), h("p", {}, "Not an official warning service."), h("p", {}, "Emergency in India: ", h("a", { href: "tel:112" }, "112"))));
-$("quick").append(...[["overview", "layout-dashboard", "Overview"], ["alerts", "triangle-alert", "Alerts"], ["map", "map", "Map"], ["places", "map-pin", "Places"]].map(link),
-  h("button", { onclick: () => fold(false), "aria-controls": "side" }, icon("ellipsis"), h("span", {}, "More")));
-$("top-nav").append(...MAIN.map((v) => h("a", { href: href(v), "data-view": v }, LABEL[v])), h("button", { id: "menu", "aria-controls": "side" }, h("span", {}, "More"), icon("chevron-down")));
-$("gear").append(icon("settings"));
+const MAIN = ["overview", "alerts", "map", "places"];
+const link = ([view, ic, label]) => h("a", { href: href(view), "data-view": view, title: label, "aria-label": label }, icon(ic), h("span", {}, label), view === "response" && h("b", { class: "count", "data-waiting": "", hidden: true }));
+$("side").append(h("div", { class: "side-top" }, h("a", { class: "brand", href: "#/overview", "aria-label": "ADMS overview" }, h("img", { src: "/web/icons/icon.svg", alt: "", width: "32", height: "32" }), h("b", {}, "ADMS")),
+  h("button", { class: "icon-btn", id: "side-fold", onclick: () => slim(root.dataset.side !== "slim") }, icon("panel-left")),
+  h("button", { class: "icon-btn sheet-only", "aria-label": "Close", onclick: () => menu(false) }, icon("x"))),
+...MENU.map(([group, items]) => h("div", { class: "side-group" }, h("p", {}, group), items.map(link))),
+h("div", { class: "side-foot" }, h("p", {}, "Not an official warning service."), h("p", { id: "local" }, ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) ? "Running on this computer" : `Served from ${location.hostname}`)));
+$("quick").append(...[["overview", "layout-dashboard", "Overview"], ["alerts", "triangle-alert", "Alerts"], ["map", "globe", "Map"], ["places", "map-pin", "Places"]].map(link),
+  h("button", { id: "menu", "aria-expanded": "false", "aria-controls": "side", onclick: () => menu(true) }, icon("ellipsis"), h("span", {}, "More")));
+$("find-open").append(icon("search"), h("span", {}, "Search ADMS"), h("kbd", {}, /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K"));
+$("find-open").onclick = openFind;
+$("top-tools").append(h("div", { id: "top-status", class: "row nowrap" }),
+  h("button", { class: "icon-btn", id: "theme", "aria-label": "Switch between light and dark", title: "Light or dark", onclick: () => applyTheme(root.dataset.theme === "dark" ? "light" : "dark") }),
+  h("button", { class: "sos-btn", id: "sos", "aria-label": "Emergency numbers", onclick: emergency }, icon("phone"), h("span", {}, "Emergency")));
 
-/** The panel that lists every page: a drop-down on a computer, a sheet on a phone. */
-function fold(on) {
-  root.toggleAttribute("data-folded", on);
-  $("menu").setAttribute("aria-expanded", String(!on));
-  $("scrim").hidden = on;
-  $("side").inert = on;
-  if (!on) ($("side").querySelector("[aria-current]") ?? $("side").querySelector("a")).focus();
+function slim(on) {
+  if (on !== undefined) saved.set("slim", on);
+  root.toggleAttribute("data-side", false);
+  if (saved.get("slim", innerWidth < 1181)) root.dataset.side = "slim";
+  const now = root.dataset.side === "slim";
+  $("side-fold").setAttribute("aria-label", now ? "Widen the sidebar" : "Narrow the sidebar");
+  $("side-fold").setAttribute("aria-expanded", String(!now));
+  setTimeout(map.resizeMap, 280);
 }
-$("menu").onclick = () => fold(!root.hasAttribute("data-folded"));
-$("scrim").onclick = () => fold(true);
+/** On a phone the same list of pages opens as a sheet from the bottom. */
+function menu(open) {
+  if (root.hasAttribute("data-menu") === open) return;
+  root.toggleAttribute("data-menu", open);
+  $("scrim").hidden = !open;
+  $("side").classList.toggle("sheet", open);
+  $("menu").setAttribute("aria-expanded", String(open));
+  for (const id of ["top", "main", "quick", "banners"]) $(id).inert = open;
+  if (open) ($("side").querySelector("[aria-current]") ?? $("side").querySelector("a[data-view]")).focus(); else $("menu").focus();
+}
+$("scrim").onclick = () => menu(false);
+small.addEventListener("change", () => { menu(false); slim(); });
+
+function emergency() {
+  const box = h("dialog", { class: "ask sheet", "aria-labelledby": "sos-title" },
+    h("div", { class: "sheet-head" }, h("h1", { id: "sos-title" }, "Emergency in India"), h("button", { class: "icon-btn", "aria-label": "Close", onclick: () => box.close() }, icon("x"))),
+    h("div", { class: "calls" }, HELPLINES.map(([n, what]) => h("a", { href: `tel:${n}`, class: n === "112" ? "main" : null }, icon("phone"), h("b", {}, n), h("span", {}, what)))),
+    h("p", { class: "small" }, "Outside India, call your local emergency number."),
+    h("a", { class: "btn", href: "https://sachet.ndma.gov.in/", target: "_blank", rel: "noopener noreferrer" }, icon("external-link"), "Official SACHET alerts"),
+    h("p", { class: "small muted" }, DISCLAIMER));
+  box.addEventListener("close", () => box.remove());
+  document.body.append(box);
+  box.showModal();
+}
+nav.emergency = emergency;
+setActions([
+  ...MENU.flatMap(([, items]) => items.map(([v, ic, name]) => ({ name, icon: ic, run: () => nav.go(v) }))),
+  { name: "Emergency numbers", icon: "phone", words: "112 call help sos", run: emergency },
+  { name: "New incident report", icon: "plus", words: "add field report", run: () => openReport() },
+  { name: "Check every source now", icon: "refresh-cw", words: "refresh update", run: () => refresh() },
+  { name: "Switch between light and dark", icon: "contrast", words: "theme night", run: () => $("theme").click() },
+  { name: "Set up ADMS again", icon: "globe", words: "welcome first", run: () => nav.go("welcome") },
+]);
 
 /* Routing: #/view?a=<open alert>&... */
 let shown = null;
@@ -76,7 +110,8 @@ function route() {
     history.replaceState(null, "", href(view, id && id !== "main" ? { a: id } : {}));
   }
   const { view, params } = parse(location.hash);
-  if (!VIEWS[view]) return location.replace(href("overview"));
+  if (!LABEL[view]) return location.replace(href("overview"));
+  if (view === "overview" && !params.a && !places().length && !saved.get("welcomed", false)) return location.replace(href("welcome"));
   const { a, ...own } = params;
   const same = shown === view + JSON.stringify(own);
   nav.view = view;
@@ -88,22 +123,32 @@ function route() {
     document.body.dataset.view = view;
     document.title = `${LABEL[view]} · ADMS`;
     for (const el of document.querySelectorAll("[data-view]")) if (el !== document.body) el.dataset.view === view ? el.setAttribute("aria-current", "page") : el.removeAttribute("aria-current");
-    const other = !MAIN.includes(view); // so the bar always names the page you are on
-    $("menu").firstChild.textContent = other ? LABEL[view] : "More";
-    $("menu").toggleAttribute("aria-current", other);
-    if (other) $("menu").setAttribute("aria-current", "true");
-    const page = $("page");
-    page.replaceChildren();
-    page.scrollTop = 0;
-    fold(true);
-    VIEWS[view].mount(page, own);
-    if (!first) page.focus({ preventScroll: true });
+    MAIN.includes(view) || view === "welcome" ? $("menu").removeAttribute("aria-current") : $("menu").setAttribute("aria-current", "true");
+    menu(false);
+    show(view, own, first);
   }
   if (a) { if (drawer.openId() !== a) drawer.open(a); } else drawer.close();
   map.markSelected(a ?? null);
   setTimeout(map.resizeMap);
-  for (const el of document.querySelectorAll("[data-id]")) el.toggleAttribute("data-open", el.dataset.id === a);
+  markOpen();
 }
+async function show(view, own, first) {
+  const page = $("page"), key = shown;
+  $("in").replaceChildren();
+  page.scrollTop = 0;
+  const slow = setTimeout(() => { if (shown === key && !$("in").childElementCount) $("in").replaceChildren(h("p", { class: "loading", role: "status" }, h("span", { class: "sr" }, "Opening the page"), h("i"), h("i"), h("i"))); }, 400);
+  try { VIEWS[view] ??= (await import(`./views/${view}.js`)).default; } catch {
+    if (shown === key) $("in").replaceChildren(h("div", { class: "empty" }, h("h1", {}, "This page could not be loaded"), h("p", {}, "Check that ADMS is running, then try again."), h("button", { class: "btn", onclick: () => location.reload() }, "Try again")));
+    return;
+  }
+  finally { clearTimeout(slow); }
+  if (shown !== key) return; // another page was opened meanwhile
+  $("in").replaceChildren();
+  VIEWS[view].mount($("in"), own);
+  if (!first) page.focus({ preventScroll: true });
+  markOpen();
+}
+const markOpen = () => { for (const el of document.querySelectorAll("#page [data-id]")) el.toggleAttribute("data-open", el.dataset.id === nav.params.a); };
 nav.openAlert = (id, view = nav.view) => nav.go(view, { ...(view === nav.view ? nav.params : {}), a: id });
 nav.closeAlert = () => {
   const { a, ...rest } = nav.params;
@@ -114,22 +159,22 @@ nav.report = openReport;
 nav.isSmall = () => small.matches;
 addEventListener("hashchange", route);
 addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); return openFind(); }
   if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
   if (map.cancelPick()) reopenReport();
-  else if (!root.hasAttribute("data-folded")) { fold(true); $("menu").focus(); }
+  else if (root.hasAttribute("data-menu")) menu(false);
   else if (drawer.openId()) nav.closeAlert();
 });
 
-/* Status bar */
-$("local").append(icon("monitor"), h("span", {}, ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) ? "Running on this computer" : `Served from ${location.hostname}`));
+/* Status */
 function drawStatus() {
   const s = state.system, ok = s?.sources.filter((x) => x.ok).length ?? 0, stale = isStale();
   const next = s?.next_due ? new Date(s.next_due) - Date.now() : null;
   const text = state.refreshing ? "Checking sources now" : dataTime() ? `Data from ${ago(dataTime())}` : "Waiting for the first check";
   const plan = state.offline ? "not connected" : state.refreshing ? "" : next > 0 ? `next in ${span(next)}` : s && !s.automatic ? "automatic checks are off" : "";
   patch($("top-status"),
-    h("button", { class: `status${state.refreshing ? " busy" : stale ? " bad" : ""}`, id: "refresh", "data-live": true, disabled: state.offline || state.refreshing, title: `Check every source now${plan ? ` (${plan})` : ""}`, onclick: refresh }, icon("refresh-cw"), h("span", {}, text)),
-    h("a", { class: "status round", href: href("sources"), title: "Data sources", "aria-label": state.offline || !s ? "Source status unknown" : `${ok} of ${s.sources.length} sources answered the last check` },
+    h("button", { class: `fresh-btn${state.refreshing ? " busy" : stale ? " bad" : ""}`, id: "refresh", "data-live": true, disabled: state.offline || state.refreshing, title: `${text}. Check every source now${plan ? ` (${plan})` : ""}`, onclick: refresh }, icon("refresh-cw"), h("span", {}, text), h("b", { class: "sr" }, ". Check now")),
+    h("a", { class: "icon-btn", id: "top-sources", href: href("sources"), title: "Data sources", "aria-label": state.offline || !s ? "Source status unknown" : `${ok} of ${s.sources.length} sources answered the last check` },
       icon("database"), h("i", { class: `dot ${state.offline || !s ? "" : ok === s.sources.length ? "ok" : "bad"}` })));
 }
 async function refresh() {
@@ -163,7 +208,7 @@ function drawWaiting() {
   for (const el of document.querySelectorAll("[data-waiting]")) { el.textContent = n; el.hidden = !n; el.setAttribute("aria-label", `${n} waiting for review`); }
 }
 
-const tell = (event) => (data) => { if (shown) VIEWS[nav.view].update?.(event, data); };
+const tell = (event) => (data) => { if (shown && $("in").firstChild) VIEWS[nav.view]?.update?.(event, data); };
 on("feed", () => { tick(); checkPlaces(); loadRecords().catch(() => {}); tell("feed")(); });
 on("system", () => { tick(); tell("system")(); });
 on("refreshing", () => { drawStatus(); tell("refreshing")(); });
@@ -204,13 +249,14 @@ on("near", tellNew);
 
 /* Start */
 applyTheme();
-fold(true);
+slim();
 drawPlace();
 tick();
-map.setHandlers({ select: (id) => nav.openAlert(id), home: selectedPlace });
+map.setHandlers({ select: (id) => nav.openAlert(id), home: selectedPlace, moved: () => tell("moved")(), changed: () => tell("looks")() });
 route();
 setInterval(tick, 30000);
 await Promise.all([loadFeed().catch((e) => toast(e.message, { error: true })), loadSystem().catch(() => {})]);
 if (new URLSearchParams(location.search).has("report")) openReport();
 connect();
-navigator.serviceWorker?.register("/sw.js").catch(() => {});
+// The copy for offline use is over a hundred files, so it waits until the page is up.
+setTimeout(() => navigator.serviceWorker?.register("/sw.js").catch(() => {}), 5000);

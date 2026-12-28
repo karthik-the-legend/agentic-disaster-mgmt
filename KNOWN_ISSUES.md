@@ -23,7 +23,7 @@ what is true now.
 - Analysing an incident blocked every other request.
 
 ### Current limits
-- **Coverage:** NWS alerts without a mapped area are left out. The System tab
+- **Coverage:** NWS alerts without a mapped area are left out. Data Sources
   shows how many. GDACS sometimes times out; its last data is kept.
 - **Population** counts towns only, not scattered rural homes.
 - **Hospitals and NDRF bases** are India only, and their status is not known.

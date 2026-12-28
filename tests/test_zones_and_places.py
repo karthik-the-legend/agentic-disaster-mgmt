@@ -91,3 +91,17 @@ def test_place_list_recovers_after_a_failed_load(monkeypatch):
     assert places._get() is None and load.call_count == 1  # not again straight away
     monkeypatch.setattr(places, "_retry_at", 0.0)
     assert places._get() is loaded
+
+
+def test_the_quick_check_never_drops_a_close_outline():
+    """_near skips outlines whose box is far away. It must agree with the exact distance."""
+    from shapely.geometry import box
+
+    from api.main import _km_to_area, _surely_beyond
+
+    areas = [box(74.4, 32.8, 75.2, 33.6), box(179, -20, 181, -17), box(-60, 70, -50, 80)]
+    for area in areas:
+        for lat in range(-85, 86, 5):
+            for lon in range(-180, 181, 6):
+                if _surely_beyond(area, lat, lon, 301):
+                    assert _km_to_area(area, lat, lon) > 300

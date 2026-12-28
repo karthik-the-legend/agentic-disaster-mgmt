@@ -1,44 +1,61 @@
 <!doctype html>
-<html lang="en" data-folded>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ADMS: disaster warnings</title>
 <meta name="description" content="Published disaster warnings for India and the world on one screen, with a reviewed workspace for response teams.">
-<meta name="theme-color" content="#f3f5f7">
+<meta name="theme-color" content="#f3f6fa">
 <link rel="manifest" href="/web/manifest.webmanifest">
 <link rel="icon" href="/web/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/web/icons/icon-192.png">
 <link rel="preload" href="/web/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/web/vendor/maplibre-gl.css">
+<link rel="preload" href="/web/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/web/css/tokens.css">
 <link rel="stylesheet" href="/web/css/app.css">
 <link rel="stylesheet" href="/web/css/views.css">
+<link rel="stylesheet" href="/web/css/map.css">
+<link rel="modulepreload" href="/web/js/app.js">
+<link rel="modulepreload" href="/web/js/ui.js">
+<link rel="modulepreload" href="/web/js/store.js">
+<link rel="modulepreload" href="/web/js/nav.js">
+<link rel="modulepreload" href="/web/js/alerts.js">
+<link rel="modulepreload" href="/web/js/places.js">
+<link rel="modulepreload" href="/web/js/map.js">
+<link rel="modulepreload" href="/web/js/basemap.js">
+<link rel="modulepreload" href="/web/js/flat.js">
+<link rel="modulepreload" href="/web/js/history.js">
+<link rel="modulepreload" href="/web/js/charts.js">
+<link rel="modulepreload" href="/web/js/views/overview.js">
 <script>
-  // Before first paint, so a saved theme does not flash.
-  document.documentElement.dataset.theme = localStorage.getItem("adms.theme") ?? "light";
+  // Before first paint, so the saved look does not flash.
+  (() => {
+    const get = (k) => { try { return JSON.parse(localStorage.getItem("adms." + k)); } catch { return null; } }, r = document.documentElement;
+    const theme = localStorage.getItem("adms.theme") ?? "system";
+    r.dataset.theme = theme === "system" ? (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light") : theme;
+    if (get("text")) r.dataset.text = get("text");
+    if (get("contrast")) r.dataset.contrast = "";
+    if (get("reduceMotion") || matchMedia("(prefers-reduced-motion:reduce)").matches) r.dataset.motion = "reduce";
+    if (get("slim") ?? innerWidth < 1181) r.dataset.side = "slim";
+  })();
 </script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <a class="brand" href="#/overview" aria-label="ADMS overview"><img src="/web/icons/icon.svg" alt="" width="28" height="28"><b>ADMS</b></a>
-  <nav class="top-nav" id="top-nav" aria-label="Main"></nav>
-  <div class="top-tools">
-    <a class="icon-btn" id="gear" href="#/settings" aria-label="Settings"></a>
-    <button class="icon-btn" id="theme" aria-label="Switch between light and dark"></button>
-    <div class="top-status" id="top-status"></div>
-    <label class="place-pick" id="place-pick"></label>
-  </div>
-</header>
 <nav class="side" id="side" aria-label="All pages"></nav>
+<header class="top" id="top">
+  <a class="brand" href="#/overview" aria-label="ADMS overview"><img src="/web/icons/icon.svg" alt="" width="32" height="32"><b>ADMS</b></a>
+  <label class="place-pick" id="place-pick"></label>
+  <button class="search-btn" id="find-open" aria-label="Search ADMS" aria-keyshortcuts="Control+K"></button>
+  <div class="top-tools" id="top-tools"></div>
+</header>
 <div class="scrim" id="scrim" hidden></div>
 <div class="banners" id="banners" role="alert"></div>
 <main id="main" tabindex="-1">
-  <div class="page" id="page" tabindex="-1"></div>
+  <div class="page" id="page" tabindex="-1"><div class="in" id="in"></div></div>
   <aside class="drawer" id="drawer" aria-label="Alert details" tabindex="-1" hidden></aside>
 </main>
-<nav class="quick" id="quick" aria-label="Quick links"></nav>
+<nav class="quick" id="quick" aria-label="Main pages"></nav>
 <div id="map-park" hidden>
   <section class="map-wrap" id="map-wrap" aria-label="Map">
     <div id="map"></div>

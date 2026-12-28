@@ -1,15 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ADMS: understand disaster warnings</title>
-<meta name="description" content="ADMS brings published disaster alerts together and estimates whether your town may be covered. Free, open source, and runs on your own computer. Not an official warning service.">
-<meta name="theme-color" content="#f3f5f7">
-<meta property="og:title" content="Understand disaster warnings. See where they may matter.">
-<meta property="og:description" content="Published disaster alerts on one screen, on your own computer. Not an official warning service.">
+<title>ADMS: see the warning, understand the impact, prepare your response</title>
+<meta name="description" content="Explore published disaster alerts, understand where they may apply and review information from multiple sources. Free, open source, and runs on your own computer. Not an official warning service.">
+<meta name="theme-color" content="#070d18">
+<meta property="og:title" content="See the warning. Understand the impact. Prepare your response.">
+<meta property="og:description" content="Published disaster alerts on one map, on your own computer. Not an official warning service.">
 <meta property="og:type" content="website">
 <link rel="icon" href="../web/icons/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../web/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../web/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../web/css/tokens.css">
 <link rel="stylesheet" href="flow.css">
@@ -17,89 +18,60 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<div class="night">
 <aside class="notice" aria-label="Important"><b>Not an official warning service.</b> Nothing on this page is live. For current warnings in India use <a href="https://sachet.ndma.gov.in/">SACHET</a>. In an emergency call <a href="tel:112">112</a>.</aside>
 <header class="top">
-  <a class="brand" href="#main"><img src="../web/icons/icon.svg" alt="" width="28" height="28">ADMS</a>
-  <nav aria-label="Page"><a href="#demo">Demo</a><a href="#hazards">Hazards</a><a href="#teams">Response teams</a><a href="#limits">Limits</a></nav>
+  <a class="brand" href="#main"><img src="../web/icons/icon.svg" alt="" width="32" height="32">ADMS</a>
+  <nav aria-label="Page"><a href="#demo">One day</a><a href="#levels">Levels</a><a href="#areas">Areas</a><a href="#hazards">Hazards</a><a href="#teams">Teams</a><a href="#limits">Limits</a></nav>
   <a class="btn" href="#get">Download</a>
 </header>
-
-<main id="main">
-  <section class="hero">
-    <div class="ask">
-      <h1>Understand disaster warnings. See where they may matter.</h1>
-      <p class="lead">ADMS brings published disaster alerts together and estimates whether your town may be covered.</p>
-      <div class="row"><a class="btn primary" href="#demo">Explore the Demo</a><a class="btn" href="#get">Download ADMS</a></div>
-      <p class="muted">Free and open source. It runs on your own computer, with no account.</p>
-    </div>
-    <article class="tile sample critical" aria-labelledby="sample-title">
-      <p class="stamp">Sample from 24 December 2026. This warning has ended.</p>
-      <div class="sample-head"><span class="mark" id="sample-mark"></span><div><h2 id="sample-title">Avalanche: Kupwara district</h2><p class="muted">Issued by Jammu and Kashmir SDMA</p></div></div>
-      <div class="told"><h3>What the agency said to do</h3><p>Suspend all movement. Evacuate from all settlements near avalanche path.</p></div>
-      <div><h3>Original message</h3><blockquote>Avalanche with high danger level is likely to occur above 2200 meters over Kupwara in next 24 hours.</blockquote></div>
-      <dl>
-        <div><dt>ADMS level</dt><dd><i></i>Red, severe</dd></div>
-        <div><dt>Severity in the source's words</dt><dd>HIGH / red</dd></div>
-        <div><dt>Issued</dt><dd>24 Dec, 3:47 pm IST</dd></div>
-        <div><dt>In force</dt><dd>24 Dec, 5:30 pm to 25 Dec, 5:30 pm IST</dd></div>
-      </dl>
-    </article>
-  </section>
-
-  <figure class="shot">
-    <img src="img/overview.webp" width="1440" height="900" alt="The ADMS Overview: cards for active alerts, data sources and saved places, then charts of the main hazards, the alert levels and the last seven days.">
-    <figcaption id="shot-note">The Overview in ADMS, recorded 27 December 2026.</figcaption>
-  </figure>
+</div>
+<main id="main" tabindex="-1">
+<section class="hero night"><div class="hero-in">
+  <div class="ask">
+    <h1>See the warning. Understand the impact. Prepare your response.</h1>
+    <p class="lead">Explore published disaster alerts, understand where they may apply and review information from multiple sources.</p>
+    <div class="row"><a class="btn primary" href="#demo">Explore the demo</a><a class="btn" href="#get">Download ADMS</a><a class="btn" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt">Source code</a></div>
+    <p class="muted">Free and open source. It runs on your own computer, with no account.</p>
+  </div>
+  <div class="earth" id="earth">
+    <p class="stamp" id="earth-stamp">Historical demonstration, not live</p>
+    <div class="ball" id="ball"><img src="img/earth-small.webp" alt="" width="800" height="400" id="earth-flat"><canvas id="globe" tabindex="0" role="application" aria-label="The Earth with recorded alerts. Arrow keys turn it, plus and minus zoom. The same alerts are in the diagram below." hidden></canvas><div class="pins" id="pins"></div></div>
+    <div class="earth-tools" id="earth-tools" hidden></div>
+    <div class="earth-card" id="earth-card" aria-live="polite"><p class="muted">Select a marker to read a recorded alert.</p></div>
+  </div>
+</div></section>
 
   <section class="band" id="demo">
-    <div class="intro">
-      <h2>One day of alerts, sorted</h2>
-      <p>These are the alerts ADMS had read on 25 December 2026. Ribbons run from severity to hazard, and a wider ribbon means more alerts. Switch a hazard off to set it aside.</p>
-    </div>
-    <div class="tile">
-      <div class="tile-head"><p class="stamp" id="taken">Historical snapshot, not live</p>
+    <div class="intro"><h2>One day of alerts</h2><p>What ADMS had read when this record was made. Ribbons run from severity to hazard, and a wider ribbon means more alerts. Switch a hazard off to set it aside.</p></div>
+    <div class="panel">
+      <div class="panel-head"><p class="stamp" id="taken">Historical record, not live</p>
         <div class="seg" role="group" aria-label="Region"><button data-region="IN" aria-pressed="true">India</button><button data-region="ALL" aria-pressed="false">World</button></div></div>
       <div class="flow" id="flow"><p class="muted">The diagram needs JavaScript.</p></div>
+      <details id="flow-table"><summary>Show as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Alerts by hazard and level"></div></details>
     </div>
-    <p class="muted">Sources: <a href="https://sachet.ndma.gov.in/">NDMA SACHET</a>, <a href="https://earthquake.usgs.gov">USGS</a>, <a href="https://www.gdacs.org">GDACS</a>, <a href="https://www.weather.gov">US National Weather Service</a> and <a href="https://eonet.gsfc.nasa.gov">NASA EONET</a>. While ADMS is open it reads them every five minutes.</p>
+    <p class="muted small">Sources: <a href="https://sachet.ndma.gov.in/">NDMA SACHET</a>, <a href="https://earthquake.usgs.gov">USGS</a>, <a href="https://www.gdacs.org">GDACS</a>, <a href="https://www.weather.gov">US National Weather Service</a> and <a href="https://eonet.gsfc.nasa.gov">NASA EONET</a>. While ADMS is open it reads them every five minutes.</p>
   </section>
 
   <section class="band split" id="levels">
-    <div class="intro">
-      <h2>Four colours, and the source's own words</h2>
-      <p>Agencies grade warnings differently. ADMS sorts them into four levels so they fit in one list. The levels belong to ADMS and are not official, so the source's own severity is always shown beside them.</p>
-    </div>
+    <div class="intro"><h2>Four levels, and the source's own words</h2><p>Agencies grade warnings differently. ADMS sorts them into four levels so that they fit in one list. The levels belong to ADMS and are not official, so the source's own severity is always shown beside them.</p></div>
     <ul class="levels" id="level-list"></ul>
   </section>
 
-  <section class="band split">
-    <div class="intro">
-      <h2>An outline and a guess should not look alike</h2>
-      <p>Some agencies publish the exact area of a warning. Others give only a point. ADMS draws the two differently, and says which one you are looking at.</p>
-    </div>
-    <ul class="areas">
-      <li><svg viewBox="0 0 120 80" aria-hidden="true"><path class="solid" d="M18 50 30 20l28-8 34 12 12 26-22 18-38 2z"/></svg><div><h3>Source-issued area</h3><p>Solid edge. The agency drew it.</p></div></li>
-      <li><svg viewBox="0 0 120 80" aria-hidden="true"><defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v7" stroke="var(--high)" stroke-width="2"/></pattern></defs><circle class="guess" cx="60" cy="40" r="32"/></svg><div><h3>ADMS-estimated area</h3><p>Dashed and hatched. ADMS worked it out and it can be wrong.</p></div></li>
-      <li><svg viewBox="0 0 120 80" aria-hidden="true"><circle class="point" cx="60" cy="40" r="8"/></svg><div><h3>Point location only</h3><p>A single marker. The source gave no area.</p></div></li>
-    </ul>
+  <section class="band split flip" id="areas">
+    <div class="intro"><h2>An official outline and an estimate never look alike</h2><p>This is one real warning, for Reasi district, drawn in three ways. Switch between them.</p>
+      <div class="seg" role="group" aria-label="Kind of area" id="area-pick"></div><div id="area-text" aria-live="polite"></div></div>
+    <div class="panel area-map"><p class="stamp">Recorded 28 December 2026, not live</p><div id="area-map"></div></div>
   </section>
 
   <section class="band" id="hazards">
-    <div class="intro">
-      <h2>General advice for 12 kinds of hazard</h2>
-      <p>Choose one to read what ADMS says about it. This is education, not an instruction for a specific warning.</p>
-    </div>
-    <div class="guide">
-      <div class="pick" id="kinds" role="group" aria-label="Hazard"></div>
-      <div class="tile answer" id="answer" aria-live="polite"></div>
-    </div>
+    <div class="intro"><h2>General advice for 12 kinds of hazard</h2><p>Choose one to read what ADMS says about it. This is education, not an instruction for a specific warning.</p></div>
+    <div class="kinds" id="kinds" role="group" aria-label="Hazard"></div>
+    <div class="panel answer" id="answer" aria-live="polite"></div>
   </section>
 
   <section class="band" id="teams">
-    <div class="intro">
-      <h2>For response teams: AI drafts, a person decides</h2>
-      <p>AI writes the first version of the paperwork. A named person checks it, edits it, and approves or rejects it. An approved draft still goes nowhere, because ADMS has no way to send a public alert.</p>
-    </div>
+    <div class="intro"><h2>For response teams: AI drafts, a person decides</h2><p>AI writes the first version of the paperwork. A named person checks it, edits it, and approves or rejects it. An approved draft still goes nowhere, because ADMS has no way to send a public alert.</p></div>
     <ol class="steps">
       <li><b>Incident</b><span>An alert or a field report</span></li>
       <li class="by-ai"><b>Summary</b><span>What is known and what is missing</span></li>
@@ -109,18 +81,12 @@
       <li class="by-person"><b>Decision</b><span>A named person, on the record</span></li>
     </ol>
     <p class="muted key"><i class="by-ai"></i>Written by AI <i class="by-person"></i>Decided by a person</p>
-    <figure class="shot">
-      <img src="img/response.webp" width="1440" height="900" loading="lazy" alt="The Response Centre with an avalanche incident open. The agency's instruction and original message come first, and the approve and reject buttons sit beside them.">
-      <figcaption>The Response Centre, recorded 27 December 2026.</figcaption>
-    </figure>
+    <figure class="shot"><img src="img/response.webp" width="1440" height="900" loading="lazy" alt="The Response Centre with an avalanche incident open. Nine numbered steps lead to a decision by a person. The agency's own instruction and its original message come first."><figcaption>The Response Centre in ADMS, recorded 28 December 2026.</figcaption></figure>
   </section>
 
-  <section class="band">
-    <div class="intro">
-      <h2>A translation is read back before anyone trusts it</h2>
-      <p>A second AI model turns each translation back into English so you can spot a changed word. That catches some mistakes. It does not prove the translation is right, so a fluent speaker must still check it.</p>
-    </div>
-    <div class="tile">
+  <section class="band" id="translation">
+    <div class="intro"><h2>A translation is read back before anyone trusts it</h2><p>A second AI model turns each translation back into English so that a changed word stands out. That catches some mistakes. It does not prove the translation is right, so a fluent speaker must still check it.</p></div>
+    <div class="panel">
       <p class="stamp">Recorded AI output, 26 December 2026. Not checked by a Hindi speaker. Do not use it.</p>
       <div class="tr">
         <div><h3>English draft</h3><p class="tag">AI-generated draft</p><p>AVALANCHE - Jammu &amp; Kashmir <mark>CRITICAL.</mark> Avoid areas above 2200m in Doda, Ganderbal, Kishtwar, Kupwara, <mark>Poonch,</mark> Rajouri, <mark>Ramban.</mark> Helpline 1078</p></div>
@@ -132,10 +98,7 @@
   </section>
 
   <section class="band split" id="limits">
-    <div class="intro">
-      <h2>What ADMS cannot do</h2>
-      <p>Read this before you rely on it.</p>
-    </div>
+    <div class="intro"><h2>What ADMS cannot do</h2><p>Read this before you rely on it.</p></div>
     <ul class="limits">
       <li><b>It can miss your town.</b> It uses the agency's own area when there is one. Otherwise it uses its own estimate, which can be too small.</li>
       <li><b>It cannot rule out danger.</b> No matching warning only means ADMS did not find one.</li>
@@ -145,27 +108,24 @@
   </section>
 
   <section class="band split" id="get">
-    <div class="intro">
-      <h2>Run it on your own computer</h2>
-      <p>The map, the alerts and the safety information need no keys. The AI steps need a free <a href="https://console.groq.com">Groq key</a>, and send the alert or report text to Groq.</p>
-      <div class="row"><a class="btn primary" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt/archive/refs/heads/main.zip">Download ADMS (ZIP)</a><a class="btn" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt">View the source</a></div>
-    </div>
-    <div class="tile">
-      <h3>Windows</h3>
-      <ol class="how"><li>Install <a href="https://www.python.org/downloads/">Python 3.11</a>.</li><li>Unzip the download and double-click <b>Start ADMS.bat</b>. The first run takes several minutes.</li></ol>
-      <h3>macOS and Linux</h3>
-      <pre tabindex="0" role="region" aria-label="Commands for macOS and Linux"><code>python3.11 -m venv .venv
+    <div class="intro"><h2>Run it on your own computer</h2><p>The map, the alerts and the safety guide need no keys. The AI steps need a free <a href="https://console.groq.com">Groq key</a>, and send the alert or report text to Groq.</p>
+      <div class="row"><a class="btn primary" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt/archive/refs/heads/main.zip">Download ADMS (ZIP)</a><a class="btn" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt">Source code</a></div></div>
+    <div class="panel">
+      <div class="seg" role="group" aria-label="Your computer" id="os-pick"><button data-os="win" aria-pressed="true">Windows</button><button data-os="mac" aria-pressed="false">macOS</button><button data-os="linux" aria-pressed="false">Linux</button></div>
+      <div data-steps="win"><ol class="how"><li>Install <a href="https://www.python.org/downloads/">Python 3.11</a>.</li><li>Unzip the download.</li><li>Double-click <b>Start ADMS.bat</b>. The first run takes several minutes. ADMS then opens in your browser.</li></ol></div>
+      <div data-steps="mac linux" hidden><ol class="how"><li>Install Python 3.11 and unzip the download.</li><li>Open a terminal in that folder and run these commands.</li></ol>
+        <pre tabindex="0" role="region" aria-label="Commands for macOS and Linux"><code id="commands">python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python run_app.py</code></pre>
+python run_app.py</code></pre><button class="btn" id="copy">Copy the commands</button></div>
     </div>
   </section>
 </main>
 
-<footer>
+<footer class="night"><div>
   <p>ADMS is not an official warning service. Its warning areas are mostly estimates, so it can miss places that are covered, and warnings can be late or missing. Follow official <a href="https://sachet.ndma.gov.in/">SACHET</a> alerts and your district administration. In an emergency in India, call <a href="tel:112">112</a>.</p>
-  <p class="muted">MIT licence. Map by OpenFreeMap and OpenStreetMap contributors, whose borders are not the Government of India's official boundaries. Places from GeoNames. Icons from Lucide. Set in Inter.</p>
-</footer>
+  <p class="muted">ADMS is under the MIT licence. Picture of the Earth: we acknowledge the use of imagery from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). NASA does not endorse ADMS. Icons from Lucide. Set in Manrope and Inter. <a href="https://github.com/karthik-the-legend/agentic-disaster-mgmt/blob/main/THIRD_PARTY_NOTICES.md">All notices</a></p>
+</div></footer>
 <script type="module" src="site.js"></script>
 </body>
 </html>
