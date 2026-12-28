@@ -70,7 +70,7 @@ function tools() {
     h("button", { class: "word", onclick: () => { globe.fly(80, 22, 1.6); tools(); } }, "India"), h("button", { class: "word", onclick: () => { globe.fly(40, 15, 0.86); tools(); } }, "World"));
 }
 function startGlobe() {
-  globe = makeGlobe($("globe"), { points: pins.map((a) => [a.lon, a.lat]), place: put, src: "img/earth.webp" });
+  globe = makeGlobe($("globe"), { points: pins.map((a) => [a.lon, a.lat]), place: put, small: "img/earth-small.webp", src: "img/earth.webp" });
   if (!globe) { // a flat picture, with the same markers
     $("earth").classList.add("flat");
     for (const [k, a] of pins.entries()) Object.assign(buttons[k].style, { left: `${((a.lon + 180) / 360) * 100}%`, top: `${((90 - a.lat) / 180) * 100}%`, transform: "translate(-50%,-50%) scale(.7)" });

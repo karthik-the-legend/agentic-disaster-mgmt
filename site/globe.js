@@ -12,13 +12,13 @@ void main(){
   vec2 uv=vec2(fract(lon/6.2831853+.5),.5-lat/3.14159265);
   vec3 col=mix(vec3(.04,.1,.18),texture2D(map,uv).rgb*1.25+vec3(.01,.025,.05),ready);
   float day=clamp(dot(n,sun)*1.15+.32,.16,1.12);float rim=pow(1.-n.z,3.);
-  float sea=smoothstep(.02,.16,col.b-col.r)*pow(max(dot(reflect(-sun,n),vec3(0.,0.,1.)),0.),22.)*.35;
+  float sea=smoothstep(.02,.16,col.b-col.r)*pow(max(dot(reflect(-sun,n),vec3(0.,0.,1.)),0.),22.)*.35*ready;
   gl_FragColor=vec4(col*day+vec3(.25,.6,1.)*rim*.75+sea,smoothstep(1.,.994,r));
 }`;
 const RAD = Math.PI / 180, still = matchMedia("(prefers-reduced-motion:reduce)");
 
 /** canvas: where to draw. place(list): called after every frame with [x, y, front] for each point. */
-export function makeGlobe(canvas, { points, place, src }) {
+export function makeGlobe(canvas, { points, place, small, src }) {
   const gl = canvas.getContext("webgl", { alpha: true, antialias: false, powerPreference: "low-power" });
   if (!gl) return null;
   const look = { lon: 78, lat: 18, zoom: 0.86 };
@@ -40,7 +40,8 @@ export function makeGlobe(canvas, { points, place, src }) {
     return true;
   }
   if (!build()) return null;
-  const img = new Image();
+  // The small picture comes first, so the Earth is not empty while the sharp one arrives.
+  let img = null;
   const paste = () => {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -49,8 +50,11 @@ export function makeGlobe(canvas, { points, place, src }) {
     ready = 1;
     ask();
   };
-  img.onload = paste;
-  img.src = src;
+  for (const url of [small, src]) {
+    const next = new Image();
+    next.onload = () => { if (!img || next.width > img.width) { img = next; if (!gl.isContextLost()) paste(); } };
+    next.src = url;
+  }
 
   function draw(now) {
     frame = 0;
@@ -80,7 +84,7 @@ export function makeGlobe(canvas, { points, place, src }) {
   document.addEventListener("visibilitychange", ask);
   new ResizeObserver(ask).observe(canvas);
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); cancelAnimationFrame(frame); frame = 1; });
-  canvas.addEventListener("webglcontextrestored", () => { frame = 0; build(); if (img.complete) paste(); });
+  canvas.addEventListener("webglcontextrestored", () => { frame = 0; build(); if (img) paste(); });
   const bound = () => { look.lat = Math.max(-75, Math.min(75, look.lat)); look.zoom = Math.max(0.7, Math.min(2.6, look.zoom)); ask(); };
   let grab = null;
   canvas.addEventListener("pointerdown", (e) => { grab = [e.clientX, e.clientY]; goal = null; want = false; canvas.setPointerCapture(e.pointerId); api.changed?.(); });
