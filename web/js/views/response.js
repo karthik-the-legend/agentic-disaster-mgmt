@@ -65,8 +65,10 @@ async function load(mine) {
   const base = `/incidents/${encodeURIComponent(mine.id)}`;
   // The context can take several seconds the first time, so the drafts do not wait for it.
   const slow = loadAlert(mine.id);
-  const [pkg, log] = await Promise.all([state.byId.get(mine.id)?.analysed === false && state.runs.get(mine.id)?.state !== "done" ? null : api(base).catch(() => null), api(`/audit?limit=50&incident_id=${encodeURIComponent(mine.id)}`).catch(() => null)]);
+  const [pkg, log] = await Promise.all([state.byId.get(mine.id)?.analysed === false && state.runs.get(mine.id)?.state !== "done" ? null : api(base).catch((e) => (e.status === 404 ? null : "failed")), api(`/audit?limit=50&incident_id=${encodeURIComponent(mine.id)}`).catch(() => null)]);
   if (now !== mine) return;
+  // Not the same as "not analysed": offering a first analysis here could replace a decided draft.
+  if (pkg === "failed") return patch(el.work, h("div", { class: "card" }, empty("The drafts could not be loaded", "Check that ADMS is running, then open this incident again.")));
   mine.log = log?.entries;
   if (pkg && pkg.pipeline_start !== mine.pkg?.pipeline_start) Object.assign(mine, { edits: {}, editing: false, lang: "" });
   mine.pkg = pkg;
@@ -90,6 +92,7 @@ function draw() {
     h("header", { class: "card inc" }, h("a", { class: "back only-narrow", href: href("response") }, icon("arrow-left"), "Queue"), placard(item.disaster_type, item.severity, true),
       h("div", { class: "grow" }, h("h2", {}, item.title), h("p", { class: "muted small" }, `${hazardName(item)} · ${item.location} · `, h("code", {}, item.id)), h("div", { class: "row" }, level(item.severity), h("span", { class: `tag phase-${phase(item)}` }, phaseText(item)), status && statusTag(status))),
       h("div", { class: "row no-print" }, now.ready && analyseButton(pkg, running), pkg && !running && [h("button", { class: "btn small-btn", onclick: () => print() }, icon("printer"), "Print"), h("a", { class: "btn small-btn", href: `/incidents/${encodeURIComponent(now.id)}/cap.xml`, download: "" }, icon("download"), "CAP draft")])),
+    pkg && item.analysis_outdated && h("p", { class: "note warn" }, icon("triangle-alert"), "The source has changed this alert since the drafts were written. Analyse it again before deciding."),
     stages(pkg, running),
     h("div", { class: "bench" }, h("div", { class: "bench-main" },
       stage(1, "Incident information", {}, item.source === "manual" && h("p", { class: "note warn" }, "Unverified report typed by a person. Confirm it with a second source."), instruction(now), message(now),
@@ -245,7 +248,7 @@ function decision(pkg) {
       text: [`${reviewer} will be recorded as the reviewer${edited.length ? `, with edits to ${edited.map((k) => DRAFTS[k]).join(", ")}` : ""}.`, no ? "The draft and your reason are kept in the history." : "Approval covers the SMS, the social post and the official report as they stand now. It does not send anything, and it does not make this an official warning.",
         !no && edited.length && Object.keys(pkg.translations ?? {}).length ? "The existing translations were made from the old wording, so they will be removed." : null].filter(Boolean) }))) return;
     try {
-      await api(`/incidents/${encodeURIComponent(now.id)}/review`, { method: "POST", body: { reviewer, decision: choice, notes: notes.value.trim(), ...now.edits } });
+      await api(`/incidents/${encodeURIComponent(now.id)}/review`, { method: "POST", body: { reviewer, decision: choice, draft: pkg.pipeline_start, notes: notes.value.trim(), ...now.edits } });
       Object.assign(now, { edits: {}, editing: false, notes: "", lang: "" });
       toast(no ? "Draft rejected and recorded" : "Draft approved and recorded. Nothing was sent.");
       document.activeElement?.blur();
@@ -272,9 +275,11 @@ function evidence(pkg) {
 }
 function facilities(context) {
   if (!context?.zone) return null;
-  const list = context.facilities ?? [];
-  return h("details", {}, h("summary", {}, `Nearby hospitals and NDRF bases (${list.length})`), list.length ? [h("table", {}, h("tbody", {}, list.map((f) => h("tr", {}, h("td", {}, f.name && f.name !== "Unknown" ? f.name : "Unnamed hospital", h("div", { class: "small muted" }, f.resource_type === "ndrf_base" ? "NDRF base" : "Hospital")), h("td", { class: "num" }, `${f.distance_km} km`))))),
-    h("p", { class: "small muted" }, "Straight-line distances from map data. ADMS does not know whether a facility is open or has room, so call ahead.")] : h("p", { class: "muted" }, "None found nearby. ADMS only has facility locations for India."));
+  const list = context.facilities ?? [], missing = context.hospital_list === false;
+  return h("details", {}, h("summary", {}, missing ? "Nearby NDRF bases. No hospital list installed" : `Nearby hospitals and NDRF bases (${list.length})`),
+    missing && h("p", { class: "note warn" }, "This copy of ADMS has no hospital list, so hospitals are not shown. To add it, run python scripts/download_hospitals.py in the ADMS folder, then restart ADMS."),
+    list.length ? [h("table", {}, h("tbody", {}, list.map((f) => h("tr", {}, h("td", {}, f.name && f.name !== "Unknown" ? f.name : "Unnamed hospital", h("div", { class: "small muted" }, f.resource_type === "ndrf_base" ? "NDRF base" : "Hospital")), h("td", { class: "num" }, `${f.distance_km} km`))))),
+    h("p", { class: "small muted" }, "Straight-line distances from map data. ADMS does not know whether a facility is open or has room, so call ahead.")] : h("p", { class: "muted" }, missing ? "No NDRF base found nearby." : "None found nearby. ADMS only has facility locations for India."));
 }
 
 export default { mount, update(e, d) {

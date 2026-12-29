@@ -1,5 +1,5 @@
 // The places a person saved in this browser, and what ADMS can say about each.
-import { api, state, saved, emit, distanceKm } from "./store.js";
+import { api, state, saved, emit, distanceKm, isStale, dataTime } from "./store.js";
 import { byWorst, phase } from "./alerts.js";
 import { toast, h, icon } from "./ui.js";
 
@@ -25,7 +25,7 @@ const near = new Map(); // key -> { rows, at } or { failed: true }
 export async function checkPlaces() {
   await Promise.all(places().map(async (p) => {
     // Two decimals (about 1 km) is enough, and keeps the exact spot off the wire.
-    try { near.set(keyOf(p), { rows: (await api(`/near?lat=${p.lat.toFixed(2)}&lon=${p.lon.toFixed(2)}`)).incidents, at: new Date().toISOString() }); }
+    try { near.set(keyOf(p), { rows: (await api(`/near?lat=${p.lat.toFixed(2)}&lon=${p.lon.toFixed(2)}`)).incidents, at: state.offline ? dataTime() : new Date().toISOString() }); }
     catch { near.set(keyOf(p), { failed: true }); }
   }));
   emit("near");
@@ -44,14 +44,16 @@ export function assess(p) {
   const rows = hit.rows.map((r) => ({ ...r, item: state.byId.get(r.id) })).filter((r) => r.item && phase(r.item) !== "ended");
   const inside = rows.filter((r) => r.inside).sort((a, b) => byWorst(a.item, b.item));
   const source = mainSource(p);
+  // Old data, unknown sources, or a match that is not in the list yet: "none found" would be a guess.
+  const unsure = !state.system || isStale() || hit.rows.some((r) => r.inside && !state.byId.has(r.id));
   const gap = source && source.ok !== true ? source.name : null;
   return {
-    kind: inside.length ? "covered" : gap ? "unknown" : "none", gap, at: hit.at, inside,
+    kind: inside.length ? "covered" : gap || unsure ? "unknown" : "none", gap, at: hit.at, inside,
     // The worst warning leads, even when a milder one is already in force: a
     // red warning for tonight must not hide behind today's yellow.
     top: inside[0]?.item, topOfficial: inside[0]?.official, topEdge: inside[0]?.edge,
     active: inside.filter((r) => phase(r.item) === "active"), upcoming: inside.filter((r) => phase(r.item) === "upcoming"),
-    nearest: rows.find((r) => !r.inside), unsupported: p.country && !["India", "United States"].includes(p.country),
+    nearest: rows.find((r) => !r.inside), nearby: rows.filter((r) => !r.inside).slice(0, 2), unsupported: p.country && !["India", "United States"].includes(p.country),
   };
 }
 /** Never says a place is safe: ADMS cannot know that. */

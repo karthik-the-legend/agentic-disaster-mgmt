@@ -49,9 +49,11 @@ export function close() {
 on("feed", () => { if (!now) return; now.item = state.byId.get(now.id) ?? (now.item && { ...now.item, ended: true }); redraw(); });
 on("offline", () => redraw());
 
-export async function loadAlert(id) {
-  const base = `/incidents/${encodeURIComponent(id)}`;
-  const [context, official] = await Promise.allSettled([api(`${base}/context`), api(`${base}/official`)]);
+/** early: gets the agency's message as soon as it is here. It must never wait for towns and hospitals. */
+export async function loadAlert(id, early) {
+  const base = `/incidents/${encodeURIComponent(id)}`, message = api(`${base}/official`);
+  if (early) message.then((official) => early({ official, officialError: false }), () => {});
+  const [context, official] = await Promise.allSettled([api(`${base}/context`), message]);
   return {
     context: context.value, failed: context.reason?.message ?? null,
     official: official.value ?? null, officialError: official.status === "rejected",
@@ -59,7 +61,12 @@ export async function loadAlert(id) {
 }
 async function load(mine, fit) {
   api(`/incidents/${encodeURIComponent(mine.id)}/weather`).then(({ weather }) => { mine.weather = weather; if (now === mine) redraw(); }).catch(() => {});
-  Object.assign(mine, await loadAlert(mine.id));
+  Object.assign(mine, await loadAlert(mine.id, (part) => {
+    Object.assign(mine, part);
+    if (now !== mine || !mine.item) return;
+    redraw();
+    if (part.official?.outline) { showAreas(mine, fit); fit = false; }
+  }));
   if (now !== mine) return; // another alert was opened meanwhile
   mine.item = state.byId.get(mine.id) ?? (mine.context && { ...mine.context.incident, ended: true, geometry: mine.official?.outline ? "official" : mine.context.incident.metrics?.area_km2 ? "estimate" : "point" });
   redraw();
@@ -86,7 +93,7 @@ export function redraw() {
     h("div", { class: "grow" }, h("h1", {}, item.title), h("p", { class: "muted small" }, `${hazardName(item)} · ${agency(item)}`)), shut);
   patch(body,
     h("div", { class: "row" }, level(item.severity, true), h("span", { class: `tag phase-${phase(item)}` }, icon("clock"), phaseText(item)), geometryTag(item.geometry)),
-    h("dl", { class: "facts three" }, fact(isLater(item) ? "Starts" : "In force from", when(item.timestamp)), fact("Expires", when(item.expires, "No end time supplied")), fact("Region", place(item))),
+    h("dl", { class: "facts three" }, fact(item.source === "manual" ? "Reported" : isLater(item) ? "Starts" : "In force from", when(item.timestamp)), fact("Expires", when(item.expires, "No end time supplied")), fact("Region", place(item))),
     item.source === "manual" && h("p", { class: "note warn" }, "Unverified report typed by a person. Confirm it with a second source."),
     item.has_source_conflict && h("p", { class: "note warn" }, "These sources disagree about how severe this is. The higher level is shown."),
     phase(item) === "ended" && h("p", { class: "note" }, "This alert is no longer in force. You are looking at the saved record."),
@@ -200,7 +207,7 @@ function listen(mine) {
   const { item, context, official } = mine;
   const info = official?.message?.info?.find((i) => /^en/i.test(i.language ?? "")) ?? official?.message?.info?.[0];
   const u = new SpeechSynthesisUtterance([`${item.title}.`, `ADMS level: ${LEVELS[item.severity].name}.`, `Issued by ${agency(item)}.`,
-    `${isLater(item) ? "Starts" : "Started"} ${clock(item.timestamp)}${item.expires ? `, until ${clock(item.expires)}` : ""}.`,
+    `${item.source === "manual" ? "Reported" : isLater(item) ? "Starts" : "Started"} ${clock(item.timestamp)}${item.expires ? `, until ${clock(item.expires)}` : ""}.`,
     info ? [info.headline, info.instruction].filter(Boolean).join(" ") : context?.incident?.raw_text, "ADMS is not an official warning service. In an emergency in India, call 1 1 2."].filter(Boolean).join(" "));
   u.lang = "en-IN";
   u.rate = 0.95;
@@ -217,7 +224,7 @@ function listen(mine) {
 }
 /** Shares the agency's warning, never the AI drafts, and says where it is from. */
 async function share(item) {
-  const text = [item.title, `${isLater(item) ? "Starts" : "Started"} ${clock(item.timestamp)}${item.expires ? `, until ${clock(item.expires)}` : ""}`,
+  const text = [item.title, `${item.source === "manual" ? "Reported" : isLater(item) ? "Starts" : "Started"} ${clock(item.timestamp)}${item.expires ? `, until ${clock(item.expires)}` : ""}`,
     item.source === "manual" ? "Unverified field report. Not an official warning." : `Issued by ${agency(item)}${item.source_severity ? `, severity ${item.source_severity}` : ""}`,
     safeUrl(item.source_url), "Check official SACHET alerts: https://sachet.ndma.gov.in"].filter(Boolean).join("\n");
   if (navigator.share) {

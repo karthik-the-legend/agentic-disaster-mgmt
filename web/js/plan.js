@@ -5,7 +5,7 @@ import { api, state, emit } from "./store.js";
 export const STEPS = {
   locate: ["Locate", "Coordinates and current weather"],
   understand: ["Understand", "Summary and hazard type, two agents at once"],
-  map: ["Map the area", "The agency's area, or an estimate"],
+  map: ["Map the area", "An estimate, or a US agency's own area"],
   plan: ["Plan resources", "Compared with similar past incidents"],
   draft: ["Draft messages", "SMS, social post and official report"],
   check: ["Check", "Flags anything a person must verify"],

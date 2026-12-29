@@ -45,6 +45,11 @@ def _load_ndrf() -> gpd.GeoDataFrame | None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def has_hospital_list() -> bool:
+    """False on a new copy: the list is a separate download, so "none found" would be wrong."""
+    return _load_hospitals() is not None
+
+
 def find_nearest_resources(
     lat: float,
     lon: float,

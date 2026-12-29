@@ -23,13 +23,14 @@ export const GEOMETRY = {
 };
 export const geometryTag = (kind) => h("span", { class: `tag geo-${kind}` }, icon(GEOMETRY[kind].icon), GEOMETRY[kind].label);
 
-/** "active", "upcoming" or "ended". A saved record that left the feed counts as ended. */
+/** "active", "upcoming" or "ended". A saved record that left the feed counts as ended, and so does a rejected field report. */
 export function phase(i) {
-  if (i.active === false || i.ended || (i.expires && new Date(i.expires) <= Date.now())) return "ended";
+  if (i.active === false || i.ended || (i.source === "manual" && i.review_status === "REJECTED") || (i.expires && new Date(i.expires) <= Date.now())) return "ended";
   return isLater(i) ? "upcoming" : "active";
 }
 export function phaseText(i) {
   const p = phase(i);
+  if (i.source === "manual") return p === "ended" ? "Report rejected" : "Report, not a warning";
   if (p === "upcoming") return `Starts in ${span(new Date(i.timestamp) - Date.now())}`;
   if (p === "active") return i.expires ? `${span(new Date(i.expires) - Date.now())} left` : "Active, no end time given";
   return i.expires && new Date(i.expires) <= Date.now() ? `Expired ${ago(i.expires)}` : "No longer in the source's feed";
@@ -57,10 +58,10 @@ export const inRegion = (i, region) => region !== "IN" || i.country_code === "IN
 export const byWorst = (a, b) => RANK[b.severity] - RANK[a.severity] || new Date(b.updated_timestamp ?? b.timestamp) - new Date(a.updated_timestamp ?? a.timestamp);
 
 /** One line for lists: level, hazard, place and the time that matters. */
-export const alertLine = (i) => h("li", {}, h("button", { class: "line", "data-id": i.id, onclick: () => nav.openAlert(i.id) },
+export const alertLine = (i, end = phaseText(i)) => h("li", {}, h("button", { class: "line", "data-id": i.id, onclick: () => nav.openAlert(i.id) },
   placard(i.disaster_type, i.severity),
   h("span", { class: "line-main" }, h("b", {}, i.title), h("span", { class: "muted" }, `${LEVELS[i.severity].name} · ${agency(i)}`)),
-  h("span", { class: "line-end" }, phaseText(i))));
+  h("span", { class: "line-end" }, end)));
 
 /** Never says that a place is safe. */
 export const NO_MATCH = "No matching warning found in the available data.";

@@ -46,7 +46,7 @@ function draw() {
   patch(el.body,
     h("header", { class: "guide-head" }, scene(chosen), h("div", {}, h("h1", {}, HAZARDS[chosen]), h("p", {}, ABOUT[chosen]),
       h("button", { class: "btn", onclick: () => nav.go("alerts", { hazard: chosen, country: "" }) }, "See current alerts"))),
-    live.length > 0 && card(`In India now (${live.length})`, {}, h("p", { class: "small muted" }, "Open one to read what the agency itself says to do."), h("ul", { class: "lines" }, live.slice(0, 4).map(alertLine))),
+    live.length > 0 && card(`In India now (${live.length})`, {}, h("p", { class: "small muted" }, "Open one to read what the agency itself says to do."), h("ul", { class: "lines" }, live.slice(0, 4).map((i) => alertLine(i)))),
     partsOf(chosen).map(({ label, guide }) => card(label ?? "Precautions", {},
       h("div", { class: "two" }, h("div", {}, h("h3", {}, "Do"), h("ul", { class: "do" }, guide.dos.map((t) => h("li", {}, icon("check"), h("span", {}, t))))),
         h("div", {}, h("h3", {}, "Do not"), h("ul", { class: "do dont" }, guide.donts.map((t) => h("li", {}, icon("x"), h("span", {}, t)))))),

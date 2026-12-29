@@ -52,7 +52,7 @@ from tools.map_generator import generate_incident_map
 from tools.rate_limiter import RateLimiter
 from tools.geo_utils import haversine_distance_km
 from tools.zone_mapper import zone_from_incident
-from tools.resource_finder import find_nearest_resources
+from tools.resource_finder import find_nearest_resources, has_hospital_list
 
 logging.basicConfig(
     level=logging.INFO,
@@ -218,6 +218,8 @@ class IncidentSummary(BaseModel):
 class ReviewDecisionRequest(BaseModel):
     reviewer: str = Field(min_length=1, max_length=80)
     decision: str  # "approve" | "reject"
+    # `pipeline_start` of the draft on the reviewer's screen. A newer draft is refused.
+    draft: Optional[datetime] = None
     notes: str = Field(default="", max_length=2000)
     # The reviewer's edits to the drafts, if any. Approval covers this text.
     alert_sms: Optional[str] = Field(default=None, max_length=1000)
@@ -401,6 +403,13 @@ async def submit_review_decision(incident_id: str, req: ReviewDecisionRequest):
     pkg = _package_cache.get(incident_id)
     if not pkg:
         raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+
+    if _runs.get(incident_id, {}).get("state") == "running":
+        raise HTTPException(status_code=409, detail="This incident is being analysed again. Wait for the new draft.")
+    if pkg.get("review"):
+        raise HTTPException(status_code=409, detail="This draft has already been decided on. Analyse again to start a new one.")
+    if req.draft and AlertPackage(**pkg).pipeline_start != req.draft:
+        raise HTTPException(status_code=409, detail="The draft has changed since you opened it. Read the new one before deciding.")
 
     # Work on a copy, so a failure part-way cannot leave a half-made decision.
     pkg = dict(pkg)
@@ -630,10 +639,27 @@ def _geometry_kind(incident: IncidentReport) -> str:
     return "estimate" if incident.metrics.get("area_km2") else "point"
 
 
+def _is_outdated(incident: IncidentReport, pkg: dict | None) -> bool:
+    """True when the source has changed the alert since the agents read it."""
+    if not pkg:
+        return False
+    was = pkg["incident"]
+    was = was if isinstance(was, dict) else was.model_dump()
+    now = incident.model_dump(include={"severity", "lat", "lon", "metrics", "expires"})
+    # The agents may fill in a place the source did not give. That is not a change.
+    keys = ["severity", "metrics"] + (["lat", "lon"] if incident.has_coordinates() else [])
+    if any(was.get(k) != now[k] for k in keys):
+        return True
+    ends = was.get("expires")
+    return (datetime.fromisoformat(ends) if isinstance(ends, str) else ends) != now["expires"]
+
+
 def _feed_item(incident: IncidentReport) -> dict:
     message = messages.known(incident.id) or {}
     pkg = _package_cache.get(incident.id)
-    final = ((pkg or {}).get("severity_assessment") or {}).get("final_severity")
+    outdated = _is_outdated(incident, pkg)
+    # An older analysis must not hide the level the source gives now.
+    final = None if outdated else ((pkg or {}).get("severity_assessment") or {}).get("final_severity")
     return {
         **incident.model_dump(
             mode="json",
@@ -655,6 +681,7 @@ def _feed_item(incident: IncidentReport) -> dict:
              if (i["language"] or "").lower().startswith("en")), None),
         "severity": final or incident.severity,
         "analysed": pkg is not None,
+        "analysis_outdated": outdated,
         "needs_review": bool(pkg and pkg.get("requires_human_review")),
         "review_status": ((pkg or {}).get("review") or {}).get("status"),
         "running": _runs.get(incident.id, {}).get("state") == "running",
@@ -781,7 +808,7 @@ def _near(lat: float, lon: float, incidents: list[IncidentReport]) -> list[dict]
             if distance > 1500:
                 continue
             done = _package_cache.get(incident.id) or {}
-            drawn = done.get("impact_zone_geojson")
+            drawn = None if _is_outdated(incident, done) else done.get("impact_zone_geojson")
             zone = shape(drawn) if drawn else _kept_shape(incident.id, incident, lambda i=incident: shape(zone_from_incident(i)[0]))
             # Zones may run past +/-180 (see geo_utils.unwrap_longitude).
             inside = any(contains_xy(zone, lon + turn, lat) for turn in (-360, 0, 360))
@@ -822,6 +849,8 @@ async def get_incident_context(incident_id: str):
         # Once analysed, use the area the agents used. Working it out again
         # could give another size than the one the drafts were written for.
         done = _package_cache.get(incident_id) or {}
+        if _is_outdated(incident, done):
+            done = {}
         zone, radius = done.get("impact_zone_geojson"), done.get("affected_radius_km")
         official = incident.official_area_geojson is not None
         if not zone or not radius:
@@ -835,6 +864,7 @@ async def get_incident_context(incident_id: str):
             "population": population_in_zone(zone),
             "nearest_place": nearest_place(lat, lon),
             "facilities": find_nearest_resources(lat, lon, radius_km=min(radius, 100) + 30),
+            "hospital_list": has_hospital_list(),
         }
 
     try:
@@ -1019,6 +1049,8 @@ async def translate_alert(incident_id: str, req: TranslateRequest):
         logger.error(f"Translation failed for {incident_id}: {e!r}")
         raise HTTPException(status_code=502, detail="Translation is unavailable right now")
     stored = _package_cache[incident_id]
+    if (stored.get("alert_sms"), stored.get("alert_social")) != (pkg.alert_sms, pkg.alert_social):
+        raise HTTPException(status_code=409, detail="The draft changed while it was being translated. Translate it again.")
     stored["translations"] = {**(stored.get("translations") or {}), req.language: text}
     _package_cache[incident_id] = stored
     return {"language": req.language, **text}

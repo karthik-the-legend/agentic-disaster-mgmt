@@ -1,6 +1,6 @@
 import { h, icon, placard, patch, num, HAZARDS, SEVERITIES, SOURCES, cap, saveCsv } from "../ui.js";
 import { LEVELS } from "../guidance.js";
-import { api, state, saved, distanceKm } from "../store.js";
+import { api, state, saved, distanceKm, hasRead } from "../store.js";
 import { nav } from "../nav.js";
 import { phase, phaseText, level, levelName, LEVEL_ICON, GEOMETRY, issued, whenShort, ZONE, agency, place, countryName, empty, pageHead, skeleton, byWorst, disclaimer } from "../alerts.js";
 import { places, selectedPlace, assess } from "../places.js";
@@ -16,6 +16,7 @@ function mount(root, params) {
   if (params.level) f.off = SEVERITIES.filter((s) => s !== params.level);
   if (params.hazard) f.hazard = params.hazard;
   if (params.country !== undefined) f.country = params.country;
+  if (params.place) f.place = params.place;
   if (params.state) f.state = params.state;
   if (params.source) f.source = params.source;
   el = { phases: h("div", { class: "tabs", role: "group", "aria-label": "Status" }), filters: h("div", { class: "filters" }), chips: h("div", { class: "chips" }), levels: h("div", { class: "levels", role: "group", "aria-label": "Levels shown" }), list: h("div", { class: "alert-list" }) };
@@ -102,7 +103,7 @@ function draw() {
   if (f.phase !== "ended" && !state.updatedAt && !state.incidents.length) return patch(el.list, empty("Getting the first alerts", "The sources are being checked now. This takes up to a minute after ADMS starts."), skeleton(4));
   if (!shown.length) {
     const any = pool().length > 0;
-    return patch(el.list, empty(any ? "Nothing matches these filters" : f.phase === "ended" ? "No ended alerts on record yet" : "Nothing here at the last check",
+    return patch(el.list, empty(!any && f.phase !== "ended" && !hasRead(f.country) ? "Not known. The source has not answered" : any ? "Nothing matches these filters" : f.phase === "ended" ? "No ended alerts on record yet" : "Nothing here at the last check",
       any ? "Clear the filters to see everything in this tab." : f.phase === "ended" ? "ADMS keeps a record from the first time this version runs. Alerts from before that are not available." : "This is what the sources reported, not a promise that nothing is happening."));
   }
   const pages = Math.ceil(shown.length / PAGE);

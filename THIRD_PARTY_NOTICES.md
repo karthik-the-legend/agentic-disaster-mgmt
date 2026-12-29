@@ -15,8 +15,10 @@ Licences were read at their source on 28 December 2026.
 | Noto Sans, 10 Indian scripts | `web/fonts/noto-sans-*.woff2` | Fontsource | SIL OFL 1.1, `web/fonts/noto-OFL.txt` | https://fontsource.org |
 | Lucide icons | `web/js/icons.js` | 1.96.0 | ISC | https://lucide.dev |
 | Blue Marble picture tiles | `web/earth/` (85 tiles) | zoom 0 to 3 | NASA imagery, see below | https://earthdata.nasa.gov/gibs |
-| Blue Marble picture | `site/img/earth.webp`, `earth-small.webp` | made from the same tiles | NASA imagery, see below | same |
-| Testing sample | `scripts/ui_check/practice-data.json.gz`, `site/snapshot.json` | 28 December 2026 | public alerts from the five sources below | see `scripts/site_snapshot.py` |
+| Blue Marble picture | `site/img/earth.webp`, `earth-small.webp`, `globe-still.webp` | made from the same tiles | NASA imagery, see below | same |
+| Blue Marble picture of South Asia | `site/img/south-asia.webp` | fetched 29 December 2026 from the GIBS map service, layer BlueMarble_ShadedRelief_Bathymetry | NASA imagery, see below | same |
+| India outline, state boxes | `web/india.json` | 5.1, 1:10m and 1:50m | Public domain | https://www.naturalearthdata.com, made by `scripts/india_outline.py` |
+| Testing sample | `scripts/ui_check/practice-data.json.gz`, `site/snapshot.json`, `web/demo.json` | 28 December 2026 | public alerts from the five sources below | see `scripts/site_snapshot.py` |
 
 Python packages are listed in `requirements.txt`. The two testing packages (puppeteer-core,
 Apache-2.0, and axe-core, MPL-2.0) are used only by `scripts/ui_check` and are not shipped.
@@ -24,7 +26,7 @@ Apache-2.0, and axe-core, MPL-2.0) are used only by `scripts/ui_check` and are n
 ## Made for ADMS (MIT)
 
 Hazard symbols (`web/js/ui.js`), the 12 hazard illustrations (`web/js/scenes.js`), the simple
-map (`web/js/flat.js`), the charts (`web/js/charts.js`), the website globe (`site/globe.js`),
+map (`web/js/flat.js`), the light on the globe (`web/js/light.js`), the charts (`web/js/charts.js`), the website globe (`site/globe.js`),
 the alert diagram (`site/flow.js`) and the logo (`web/icons/`).
 
 ## Fetched while the app runs
@@ -32,7 +34,7 @@ the alert diagram (`site/flow.js`) and the logo (`web/icons/`).
 | Service | Used for | What it asks for | Sent to it |
 | --- | --- | --- | --- |
 | [OpenFreeMap](https://openfreemap.org) | Borders, towns, roads | Credit: OpenFreeMap © OpenMapTiles Data from OpenStreetMap. No key, no service promise | The map area on screen |
-| [NASA GIBS](https://earthdata.nasa.gov/gibs) | Satellite background | The acknowledgement below | The map area on screen |
+| [NASA GIBS](https://earthdata.nasa.gov/gibs) | The Earth seen from far away, and the satellite background | The acknowledgement below | The map area on screen |
 | [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) | Terrain background | The credits below | The map area on screen |
 | [RainViewer](https://www.rainviewer.com) | Rain radar, if turned on | Credit with a link | The map area on screen |
 | [Open-Meteo](https://open-meteo.com) | Weather at an alert | CC BY 4.0 | The alert's position |

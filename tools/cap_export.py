@@ -80,7 +80,9 @@ def build_cap(pkg: AlertPackage) -> str:
         add(info, "instruction", pkg.alert_sms)
 
     area = ET.SubElement(info, f"{{{_NS}}}area")
-    add(area, "areaDesc", inc.location)
+    # Another system would draw this area as a warning area, so it says whose it is.
+    estimate = " (ADMS estimate, not an official boundary)" if pkg.impact_zone_is_estimate else ""
+    add(area, "areaDesc", inc.location + estimate)
     ring = _outer_ring(pkg.impact_zone_geojson)
     if ring:
         add(area, "polygon", " ".join(f"{pt[1]:.4f},{pt[0]:.4f}" for pt in ring))

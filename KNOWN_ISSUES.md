@@ -31,6 +31,10 @@ what is true now.
 - **One server process:** the rate limiter and running analyses are in memory.
 - **Names, not logins:** reviewers type their name. `ADMS_API_KEY` is one shared
   key. Add real accounts before official use.
+- **Reading is open:** `ADMS_API_KEY` protects analysing, reporting and reviewing.
+  It does not protect reading. With `--lan` or on a server, anyone who can reach
+  ADMS can read field reports, drafts and the names in Activity History.
+- **AI drafts use ADMS's own estimated area**, even where the agency drew an outline.
 - **Borders** come from OpenStreetMap, which draws Jammu and Kashmir's as
   disputed. Check the legal position before publishing the map in India.
 - **Translations** are by AI. Have a fluent speaker check them.

@@ -255,6 +255,8 @@ tick();
 map.setHandlers({ select: (id) => nav.openAlert(id), home: selectedPlace, moved: () => tell("moved")(), changed: () => tell("looks")() });
 route();
 setInterval(tick, 30000);
+// Times run on without new data: an alert must not stay "active" after it has expired.
+setInterval(() => { if (document.hidden) return; tell("offline")(state.offline); drawer.redraw(); }, 60000);
 await Promise.all([loadFeed().catch((e) => toast(e.message, { error: true })), loadSystem().catch(() => {})]);
 if (new URLSearchParams(location.search).has("report")) openReport();
 connect();

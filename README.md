@@ -38,7 +38,7 @@ Settings and choose Install (Chrome or Edge).
 
 | Option | What it does |
 |---|---|
-| `--lan` | Lets other devices on your network open it |
+| `--lan` | Lets other devices on your network open it, and read every report, draft and reviewer name |
 | `--port 9000` | Uses another port |
 | `--no-open` | Starts the server without a window |
 
@@ -57,7 +57,9 @@ For hospitals near an incident, run `python scripts/download_hospitals.py` once
   each source. Colour is used only for severity.
 - **Disaster Map**: a 3D Earth or a flat map with standard, dark, satellite,
   terrain and low-data looks, a list of the same alerts, and a slider that
-  looks back through what ADMS recorded. A simple map replaces it on computers
+  looks back through what ADMS recorded. India is set apart, any state can be
+  opened, and a demonstration shows real alerts of 28 December 2026, clearly
+  marked as not live. How it works: [docs/EARTH.md](docs/EARTH.md). A simple map replaces it on computers
   that cannot draw 3D.
 - **Search** with Ctrl+K finds pages, alerts, places and guides.
 - **Places compared**, and **exports** as CSV, PNG and CAP drafts.
@@ -210,7 +212,8 @@ python -m pytest tests -q       # 218 tests, no network needed
 python scripts/ui_check/practice.py
 cd scripts/ui_check && npm install
 npm run check -- http://localhost:8347 light,dark,phone,tablet
-npm run check -- http://localhost:8347 sizes,offline,map,response,choices,site,speed
+node earth.mjs http://localhost:8347 place         # then line, show, fail
+npm run check -- http://localhost:8347 sizes,offline,map,response,choices,site,sitesizes,siteuse,speed
 ```
 
 `scripts/smoke/` holds manual checks that call live APIs and use your quota.

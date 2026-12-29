@@ -28,8 +28,16 @@ function row(types, label, list) {
   return { types, label, list, count, rank, worst: SEVERITIES[rank], total: list.length };
 }
 
-/** Severity on the left runs to hazards on the right; width is the number of alerts. */
+/** Severity on the left runs to hazards on the right; width is the number of alerts.
+ *  A level on the left can be followed: its ribbons stay bright and the numbers show only that level. */
 export function drawFlow(box, items, hidden, { toggle, open }) {
+  const follow = (level) => {
+    const on = box.dataset.follow === level ? "" : level;
+    box.dataset.follow = on;
+    for (const b of box.querySelectorAll(".flow-in button")) b.setAttribute("aria-pressed", String(b.dataset.level === on));
+    rows.forEach((r, n) => { box.querySelectorAll(".port b")[n].textContent = on ? `${num(r.count[on])} of ${num(r.total)}` : num(r.total); });
+  };
+  box.dataset.follow = "";
   const rows = flowRows(items);
   const off = (r) => r.types.every((t) => hidden.has(t));
   const focus = box.contains(document.activeElement) ? document.activeElement.dataset.key : null;
@@ -38,7 +46,7 @@ export function drawFlow(box, items, hidden, { toggle, open }) {
   box.replaceChildren(
     h("div", { class: "flow-in" },
       h("b", {}, num(items.length)), h("span", {}, items.length === 1 ? "alert" : "alerts"),
-      h("ul", {}, totals.filter(([, n]) => n).map(([s, n]) => h("li", { class: s }, h("i"), `${num(n)} ${LEVELS[s].name.toLowerCase()}`)))),
+      h("ul", {}, totals.filter(([, n]) => n).map(([s, n]) => h("li", { class: s }, h("button", { "data-level": s, "aria-pressed": "false", "data-key": `l${s}`, onclick: () => follow(s) }, h("i"), `${num(n)} ${LEVELS[s].name.toLowerCase()}`))))),
     h("div", { class: "flow-art" }, art),
     h("ul", { class: "ports" }, rows.map((r) => h("li", { class: off(r) ? "off" : r.worst },
       h("button", { class: "port", "data-key": `o${r.label}`, onclick: () => open(r) }, h("span", {}, r.label), h("b", {}, num(r.total))),
@@ -72,7 +80,7 @@ function ribbons(art, rows, off) {
       const a = left, b = nextRight[l.y], t = l.t;
       parts.push(draw("path", {
         d: `M${bar} ${a}C${mid} ${a} ${mid} ${b} ${end} ${b}V${b + t}C${mid} ${b + t} ${mid} ${a + t} ${bar} ${a + t}Z`,
-        fill: off(l.r) ? "var(--off)" : `url(#flow-${s})`, class: "ribbon",
+        fill: off(l.r) ? "var(--off)" : `url(#flow-${s})`, class: `ribbon ${s}`,
       }));
       left += t;
       nextRight[l.y] += t;

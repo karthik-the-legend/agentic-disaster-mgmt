@@ -16,8 +16,7 @@ place matching, safety advice and the rules for AI drafts were not changed.
 - **First visit, search (Ctrl+K), places compared, a four-step report, a six-step AI view with real
   times, date groups in Activity, a searchable Safety Guide, exports, data freshness everywhere.**
 - **Settings** for text size, contrast, motion, map look and low data.
-- **Website** with its own small globe (no library), a dated record of 165 real alerts, a switch
-  between the three kinds of area, 12 illustrated hazards and copy buttons.
+- **Website**: one Earth that moves through a dated record of 165 real alerts. See `docs/WEBSITE.md`.
 - **Faster place checks and incidents.** Large files are read at the start, not on the first click.
   Place checks give the same answers as before.
 
@@ -55,16 +54,7 @@ An automatic accessibility check finds only part of all problems. No screen read
 The server ran on the same computer, so these are not figures for a slow network. They come from two
 runs of `speed` and use the simple map.
 
-Frame rates of the 3D Earth while it moves, in frames a second:
-
-| Look | Earlier run | Last run, processor full |
-| --- | --- | --- |
-| Standard | 28 to 43 | 21 to 51 |
-| Satellite | 26 to 32 | 3 to 37 |
-| Terrain | 4 to 25 | 18 to 31 |
-
-It does not reach a steady 60 on this computer. ADMS lowers the sharpness by itself when drawing is slow,
-and draws nothing while the map is still.
+The 3D Earth has been redrawn since. Its frame rates, load time and memory are in [EARTH.md](EARTH.md).
 
 ## Known limits
 

@@ -13,3 +13,9 @@ export function slotsFor(days) {
 }
 /** The hourly check records that touch a slice of time. */
 export const inSlot = (checks, s, source) => checks.filter((c) => { const at = +new Date(`${c.hour}:00:00Z`); return (!source || c.source === source) && at >= s.from - 36e5 + 1 && at < s.to; });
+/** A count for a slice, or null when it cannot be known. None found for India means nothing unless SACHET was read. */
+export function countIn(checks, s, count, { source = "", region = "" } = {}) {
+  const read = (id) => inSlot(checks, s, id).some((c) => c.ok);
+  if (!read(source)) return null;
+  return count || (read(source || (region === "IN" ? "sachet" : "")) ? 0 : null);
+}

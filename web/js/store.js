@@ -65,13 +65,18 @@ export async function loadSystem() {
 /** When a source last gave data. A check in which every source failed brings none. */
 export function dataTime() {
   const times = (state.system?.sources ?? []).map((s) => s.last_success).filter(Boolean);
-  return times.length ? times.reduce((a, b) => (new Date(a) > new Date(b) ? a : b)) : state.updatedAt;
+  return times.length ? times.reduce((a, b) => (new Date(a) > new Date(b) ? a : b)) : state.system ? null : state.updatedAt;
+}
+/** Whether the source a region depends on has ever answered. Until then a count of none means nothing. */
+export function hasRead(region) {
+  const list = (state.system?.sources ?? []).filter((s) => region !== "IN" || s.id === "sachet");
+  return state.updatedAt !== null && list.some((s) => s.last_success);
 }
 /** The last check is so old that the list must not be read as current. */
 export function isStale() {
   if (state.offline) return true;
   const at = dataTime();
-  if (!at) return false;
+  if (!at) return state.system?.sources.every((s) => s.ok === false) ?? false;
   return Date.now() - new Date(at) > 3000 * (state.system?.interval_s ?? 300);
 }
 function setRefreshing(value) {

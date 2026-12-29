@@ -8,7 +8,7 @@ import { STEPS, analyse } from "../plan.js";
 const MORE = {
   locate: ["map-pin", "The alert's place name or coordinates.", "Coordinates, and the weather there now from Open-Meteo.", "The incident goes on without a location and is flagged for the reviewer.", [], false],
   understand: ["file-text", "The source's own text.", "A short summary with key facts, and the kind of hazard. Two agents work at once.", "The source's text is used as it is, and the reviewer is told that the AI could not confirm the hazard.", ["summarizer", "classifier"], true],
-  map: ["layers", "The agency's outline, or the location and level.", "The agency's area when ADMS has it, or an estimated circle marked as an estimate.", "No area is drawn and the plan uses the point only.", [], false],
+  map: ["layers", "The location and level. For US warnings, also the agency's outline.", "An estimated circle, marked as an estimate, or the agency's own area for US warnings. An outline from SACHET is shown beside the drafts, but the plan does not use it yet.", "No area is drawn and the plan uses the point only.", [], false],
   plan: ["truck", "The summary, the area and similar past incidents.", "Suggested teams and supplies. Never deployments, and never real stock.", "A standard planning baseline is used and labelled as one.", ["allocator"], true],
   draft: ["pencil", "The summary and the plan.", "An SMS, a social post and an official report, all as drafts.", "Standard templates are used and labelled as templates.", ["alert-generator"], true],
   check: ["shield-check", "Everything above.", "A list of points a person must verify, such as numbers that are not in the source.", "The reviewer is told that the checks did not finish.", [], false],

@@ -55,12 +55,12 @@ class NWSFetcher:
     def fetch_alerts(self, limit: int = 20) -> list[IncidentReport]:
         """Severe and extreme alerts that carry a polygon. [] on failure."""
         try:
-            return self.fetch(limit)
+            return self.fetch()[:limit]
         except (requests.RequestException, ValueError) as e:
             logger.error(f"NWS fetch failed: {e}")
             return []
 
-    def fetch(self, limit: int = 150) -> list[IncidentReport]:
+    def fetch(self) -> list[IncidentReport]:
         """As fetch_alerts, but raises so the live feed can report the outage."""
         resp = requests.get(
             self.URL,
@@ -80,7 +80,7 @@ class NWSFetcher:
             incidents.append(incident)
         incidents.sort(key=lambda i: i.severity != "critical")
         logger.info(f"NWS: {len(incidents)} mapped alerts, {self.unmapped} without a polygon")
-        return incidents[:limit]
+        return incidents
 
     def _feature_to_incident(self, feature: dict) -> IncidentReport | None:
         """Map one alert feature -> IncidentReport, or None if not disaster-relevant."""

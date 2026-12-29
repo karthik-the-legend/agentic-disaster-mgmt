@@ -190,6 +190,7 @@
 .stages li.done:not(:first-child)::before{background:var(--accent-ink)}
 .stages button,.stages.idle li{display:grid;justify-items:center;gap:6px;width:100%;min-height:52px;padding:5px 2px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:.8125rem;font-weight:550;text-align:center}
 .stages.idle{border:0;padding:0;background:none;overflow:visible;flex-wrap:wrap;row-gap:12px}
+@media (max-width:1000px){.stages.idle{display:grid;grid-template-columns:repeat(3,1fr)}.stages.idle li:nth-child(3n+1)::before{display:none}}
 .stages i{display:grid;place-items:center;width:28px;height:28px;border:2px solid var(--line);border-radius:50%;background:var(--surface);font-style:normal;font-size:.75rem;font-weight:700}
 .stages i .icon{width:15px;height:15px;stroke-width:3}
 .stages .done button{color:var(--soft)}.stages .done i{border-color:var(--accent-ink);background:var(--accent-ink);color:var(--surface)}
@@ -286,7 +287,7 @@
   .filters.one>*{flex:1 1 100%}.filters.one .seg{overflow-x:auto}.filters.one select{width:100%}
   .guide-head>div{padding:0 18px 20px}.guide-head{gap:18px}.guide-head .scene{min-height:170px}
   .pipe,.pipe.five{grid-template-columns:minmax(0,1fr);gap:8px}.pipe button{grid-template-columns:auto 1fr;align-items:center;padding:11px 13px}
-  .strip{grid-template-columns:104px 1fr}
+  .strip{grid-template-columns:104px 1fr}.strips{min-width:0}.cells{gap:2px}.cells i{min-width:0;border-radius:2px}
   .stats{gap:8px}.stats div{padding:12px}
   .ai-pick{grid-template-columns:minmax(0,1fr)}
   .setting .seg{width:100%}

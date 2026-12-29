@@ -1,6 +1,6 @@
 """A practice copy of ADMS for testing the screens. Nothing here is current.
 
-    python scripts/ui_check/practice.py [--port 8347] [--fail plan] [--no-key] [--down gdacs]
+    python scripts/ui_check/practice.py [--port 8347] [--fail plan] [--no-key] [--down gdacs] [--blank]
 
 It runs the real server on a saved sample of public alerts, with every time moved
 so that the sample looks recent. It keeps its database in a temporary folder, calls
@@ -70,6 +70,7 @@ def main() -> None:
     p.add_argument("--fail", choices=STEP_AGENT, help="the AI fails in this step")
     p.add_argument("--no-key", action="store_true", help="as if no AI key were set")
     p.add_argument("--down", help="this source has stopped answering")
+    p.add_argument("--blank", action="store_true", help="no source has ever answered")
     p.add_argument("--save-from", help="make the sample from this database")
     a = p.parse_args()
     if a.save_from:
@@ -85,7 +86,8 @@ def main() -> None:
     empty.return_value.count.return_value = 0
     empty.return_value.search_similar.return_value = []
     past.IncidentStore = empty
-    load_sample(os.environ["ADMS_DB_PATH"])
+    if not a.blank:
+        load_sample(os.environ["ADMS_DB_PATH"])
 
     from agents.base import BaseAgent
 
@@ -126,6 +128,11 @@ def main() -> None:
         if key == a.down:
             old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
             status.update(ok=False, last_success=old, note="Not reachable (Practice)")
+
+    if a.blank:
+        m.feed.updated_at = datetime.now(timezone.utc)  # what a check in which everything failed leaves behind
+        for status in m.feed.status.values():
+            status.update(ok=False, last_success=None, note="Not reachable (Practice)")
 
     def no_message(*_, **__):
         raise ValueError("No network in the practice copy")

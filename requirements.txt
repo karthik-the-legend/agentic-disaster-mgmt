@@ -1,8 +1,5 @@
-# LLM & Agent Framework
-langchain>=0.2.0
-langchain-openai>=0.1.0
-langchain-community>=0.2.0
-openai>=1.30.0
+# AI models. agents/react_coordinator.py, an old experiment that ADMS does not run,
+# also needs langchain and langchain-groq; they are left out to keep the install short.
 groq>=0.9.0
 # API & Web
 fastapi>=0.111.0
@@ -27,6 +24,8 @@ geonamescache>=3.0.0  # offline place names, tools/places.py
 numpy>=1.26.0
 # Vector Store
 chromadb>=0.5.0
+# chromadb asks for any version, but its embedding model fails with tokenizers 1.x (seen 29 Dec 2026).
+tokenizers<1
 # Dashboard
 streamlit>=1.35.0
 # Dev Tools

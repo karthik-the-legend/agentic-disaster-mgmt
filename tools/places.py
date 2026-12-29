@@ -74,12 +74,16 @@ def _get() -> _Index | None:
     return _index
 
 
-@lru_cache(maxsize=4096)
 def nearest_place(lat: float, lon: float) -> dict | None:
     """Closest populated place, with distance, country and population."""
-    idx = _get()
-    if idx is None:
-        return None
+    # Checked outside the cache: a list that could not be loaded for a moment
+    # must not leave this spot without a country for as long as ADMS runs.
+    return dict(_nearest(lat, lon)) if _get() else None
+
+
+@lru_cache(maxsize=4096)
+def _nearest(lat: float, lon: float) -> dict:
+    idx = _index
     d = idx.distances(lat, lon)
     i = int(np.argmin(d))
     return {

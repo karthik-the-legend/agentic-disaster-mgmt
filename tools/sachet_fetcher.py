@@ -43,7 +43,7 @@ class SachetFetcher:
     URL = "https://sachet.ndma.gov.in/cap_public_website/FetchAllAlertDetails"
     ALERT_URL = "https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier={}"
 
-    def fetch(self, limit: int = 200) -> list[IncidentReport]:
+    def fetch(self) -> list[IncidentReport]:
         resp = requests.get(
             self.URL, headers={"User-Agent": HTTP_USER_AGENT}, timeout=HTTP_FETCH_TIMEOUT_SECONDS
         )
@@ -52,7 +52,7 @@ class SachetFetcher:
         incidents = [self._to_incident(a) for a in resp.json()]
         live = [i for i in incidents if i and (i.expires is None or i.expires > now)]
         logger.info(f"SACHET: {len(live)} alerts in force")
-        return live[:limit]
+        return live
 
     def _to_incident(self, alert: dict) -> IncidentReport | None:
         try:

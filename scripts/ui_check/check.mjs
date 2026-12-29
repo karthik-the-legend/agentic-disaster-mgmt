@@ -7,6 +7,8 @@
 //       map                       the globe, its fallbacks and looking back in time
 //       response                  report, analyse, edit, approve, reject (practice copy only)
 //       fails     nokey   down    run on practice.py with --fail plan, --no-key, --down gdacs
+//       truth                     counts, levels and verdicts against the server's own data
+//       blank                     run on practice.py with --blank: no source has ever answered
 //       choices                   location refused, no animation, places compared, area search
 //       speed                     how soon the pages show and answer (Chrome's own measurements)
 //       site                      the website, light and small
@@ -94,8 +96,16 @@ const everyPage = (width, height, theme) => async () => {
   ok("a search with no match shows none", await until(() => !document.querySelector("button.alert")));
   await page.$eval("#f-text", (e) => { e.value = ""; e.dispatchEvent(new Event("input", { bubbles: true })); });
   await until(() => document.querySelector("button.alert"));
+  await settled();
+  await wait(400); // the list has stopped moving
+  // The agency's words must not wait for the slower facts about towns and hospitals.
+  const late = (r) => (/\/context$/.test(r.url()) ? setTimeout(() => r.continue(), 3000) : r.continue());
+  await page.setRequestInterception(true); page.on("request", late);
   await tap("button.alert");
-  ok("an alert opens with the agency's own message", await until(() => /Original message/.test(document.querySelector("#drawer").innerText) && !document.querySelector("#drawer .loading")));
+  ok("the agency's instruction comes before the slower facts", await until(() => document.querySelector("#drawer .told") && document.querySelector("#drawer .loading")));
+  page.off("request", late); await page.setRequestInterception(false);
+  ok("an alert opens with the agency's own message", await until(() => /Original message/.test(document.querySelector("#drawer").innerText) && document.querySelector("#drawer blockquote")), (await text("#drawer")).slice(0, 300));
+  ok("the slower facts follow", await until(() => !document.querySelector("#drawer .loading")) || await until(() => !document.querySelector("#drawer .loading")));
   await look("alert");
   await page.keyboard.press("Escape");
   await page.keyboard.down("Control"); await page.keyboard.press("k"); await page.keyboard.up("Control");
@@ -113,6 +123,7 @@ const JOBS = {
     await page.goto(`${url}/#/overview`, { waitUntil: "domcontentloaded" });
     const views = [...PAGES, "safety?hazard=storm"];
     const measure = async (name) => {
+      if (await sideways()) await wait(700); // a list may still be changing from a table to cards
       const over = await sideways();
       if (over > 0) bad(`${name} scrolls sideways by ${over}px: ${await culprit()}`);
       const small = await page.evaluate(() => [...document.querySelectorAll("button, select, input:not([type=range],[type=checkbox]), a.btn, #quick a")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height && !e.closest(".maplibregl-map,.flat,.heat,p,li p,small") && !e.matches(".link") && (r.height < 24 || r.width < 24); }).slice(0, 3).map((e) => `${e.className || e.id || e.tagName}`));
@@ -180,7 +191,7 @@ const JOBS = {
     quiet = true; // the browser logs the lost context itself
     await on(() => { const c = document.querySelector(".maplibregl-canvas"), e = (c.getContext("webgl2") ?? c.getContext("webgl")).getExtension("WEBGL_lose_context"); e.loseContext(); setTimeout(() => e.restoreContext(), 600); });
     await wait(4500);
-    ok("the map comes back after the graphics card fails", await on(async () => { const m = await import("/web/js/map.js"); return !m.stats().flat && document.querySelector("#map-note").hidden; }));
+    ok("the map comes back after the graphics card fails", await until(() => document.querySelector("#map-note").hidden) && await on(async () => !(await import("/web/js/map.js")).stats().flat));
     quiet = false;
     await page.browserContext().close();
     await open(390, 844, { theme: "dark" });
@@ -281,6 +292,81 @@ const JOBS = {
     ok("other alerts are still shown", /GDACS|source/i.test(await text("#page")) && (await count("#in button")) > 3);
     await look("overview");
   },
+  /** The numbers and verdicts on the screens, compared with the server's own data. */
+  async truth() {
+    await open(1366, 768);
+    await page.setBypassServiceWorker(true);
+    await page.goto(`${url}/#/overview`, { waitUntil: "domcontentloaded" });
+    await settled();
+    await until(() => !/Checking the available/.test(document.querySelector(".focus").innerText));
+    const now = Date.now(), feed = (await (await fetch(`${url}/feed`)).json()).incidents, at = (t) => +new Date(t);
+    const live = feed.filter((i) => !i.expires || at(i.expires) > now), india = live.filter((i) => (i.country_code === "IN" && i.source !== "manual") || (i.source === "manual" && i.review_status !== "REJECTED"));
+    const active = india.filter((i) => at(i.timestamp) <= now + 60000), later = india.length - active.length;
+    const tiles = () => page.$$eval(".metrics b", (e) => e.map((x) => x.textContent)), n = (x) => new Intl.NumberFormat("en-IN").format(x);
+    ok("Overview counts match the server", (await tiles()).slice(0, 2).join() === `${n(active.length)},${n(later)}`, `${await tiles()} for ${active.length},${later}`);
+    await go("alerts");
+    const tabs = () => page.$$eval(".tabs b", (e) => e.map((x) => x.textContent));
+    ok("Live Alerts counts match Overview", (await tabs()).slice(0, 2).join() === `${n(active.length)},${n(later)}`, `${await tabs()}`);
+    const levels = await page.$$eval(".levels button", (e) => e.map((b) => [b.dataset.value, b.querySelector("b").textContent]));
+    ok("each level's count is right", levels.every(([k, v]) => v === n(active.filter((i) => i.severity === k).length)), JSON.stringify(levels));
+    const rows = await page.$$eval("button.alert", (e) => e.map((b) => [b.dataset.id, b.closest("tr").querySelector("td:nth-child(3)").innerText.split("\n")[0]]));
+    const named = Object.fromEntries(feed.map((i) => [i.id, i]));
+    ok("each row names its own agency", rows.length > 5 && rows.every(([id, who]) => { const i = named[id]; return !i.sender || who === i.sender.replaceAll("-", " "); }));
+    await go("alerts?place=Dehradun&country=");
+    const near = (await (await fetch(`${url}/near?lat=30.32&lon=78.03`)).json()).incidents.filter((r) => r.inside).map((r) => r.id).filter((id) => active.some((i) => i.id === id));
+    ok("a place's link lists only what may cover it", near.length > 0 && (await page.$$eval("button.alert", (e) => e.map((b) => b.dataset.id))).sort().join() === near.sort().join());
+    await go("analytics");
+    await page.evaluate(() => [...document.querySelectorAll("[data-value=now]")][0].click());
+    await settled();
+    ok("Analytics counts only alerts in force as in force", await until((t) => document.querySelector(".donut-art b")?.textContent === t, n(active.filter((i) => i.source !== "manual").length)), await text(".donut-art"));
+    await page.evaluate(() => [...document.querySelectorAll(".seg button")].find((b) => b.textContent.trim() === "%").click());
+    ok("levels can be shown as shares", (await page.$$eval(".donut-key b", (e) => e.map((x) => parseInt(x.textContent)))).reduce((a, b) => a + b, 0) >= 97 && /%/.test(await text(".donut-key")), await text(".donut-key"));
+    // On a phone the newest hour must be on the screen, not hidden at the right.
+    await page.setViewport({ width: 390, height: 844 });
+    await go("sources");
+    ok("the newest hour of each source shows on a phone", await until(() => { const e = [...document.querySelectorAll(".cells i:last-child")]; return e.length > 4 && e.every((x) => { const b = x.getBoundingClientRect(); return b.width >= 3 && b.right <= innerWidth && !x.classList.contains("none"); }); }));
+    await page.setViewport({ width: 1366, height: 768 });
+    // Time passes without new data.
+    await go("overview");
+    const left = await page.evaluate(async (ids) => { const { state, emit } = await import("/web/js/store.js"); for (const i of state.incidents) if (i.id === ids) i.expires = new Date(Date.now() - 1000).toISOString(); emit("offline", false); return document.querySelector(".metrics b").textContent; }, active[0].id);
+    ok("an alert that runs out stops counting as active", left === n(active.length - 1), left);
+    // A match for an alert that is not in the list yet, and old data, are both "not known".
+    const verdict = await page.evaluate(async () => {
+      const { state } = await import("/web/js/store.js"), { assess, places, checkPlaces } = await import("/web/js/places.js"), out = [];
+      const p = places()[0], all = state.byId, sys = state.system;
+      await checkPlaces();
+      state.byId = new Map(); out.push(assess(p).kind); state.byId = all;
+      state.system = null; out.push(assess(p).inside.length ? "covered" : assess(p).kind); state.system = sys;
+      const far = { ...p, lat: 11.0, lon: 77.0 }; localStorage.setItem("adms.watches", JSON.stringify([p, far]));
+      await checkPlaces(); out.push(assess(far).kind);
+      state.system = { ...sys, sources: sys.sources.map((s) => ({ ...s, last_success: new Date(Date.now() - 36e5).toISOString() })) }; out.push(assess(far).kind); state.system = sys;
+      return out;
+    });
+    ok("a guess is never shown as \"none found\"", verdict[0] === "unknown" && verdict[3] === "unknown" && verdict[2] === "none", verdict.join());
+    // The drafts cannot be loaded: that is not the same as never analysed.
+    const done = (await (await fetch(`${url}/incidents?limit=1`)).json()).incidents[0];
+    if (done) {
+      quiet = true;
+      const fail = (r) => (new RegExp(`/incidents/${done.id}$`).test(r.url()) ? r.respond({ status: 500, body: "{}" }) : r.continue());
+      await page.setRequestInterception(true); page.on("request", fail);
+      await go(`response?id=${done.id}`);
+      ok("unreadable drafts are not called \"not analysed\"", await until(() => /could not be loaded/.test(document.querySelector(".work").innerText)) && !(await count("#analyse")));
+      page.off("request", fail); await page.setRequestInterception(false);
+      quiet = false;
+    }
+  },
+  /** No source has ever answered (practice.py --blank): nothing may read as "no alerts". */
+  async blank() {
+    await open(1366, 768);
+    await page.goto(`${url}/#/overview`, { waitUntil: "domcontentloaded" });
+    await settled();
+    await until(() => /Not known/.test(document.querySelector("#in").innerText));
+    ok("the tiles show a dash, not zero", (await page.$$eval(".metrics b", (e) => e.map((x) => x.textContent))).slice(0, 2).join() === "–,–");
+    for (const [view, sel] of [["overview", ".o-worst"], ["alerts", ".alert-list"], ["map", "#map-body"], ["analytics", ".charts"]]) { await go(view); await wait(300); ok(`${view} says it is not known`, /not known/i.test(await text(sel)), (await text(sel)).slice(0, 120)); await look(view); }
+    await go("places");
+    ok("a place is not called unmatched", !/No matching warning/.test(await text(".place-grid")) && /cannot be determined/.test(await text(".place-grid")), (await text(".place-grid")).slice(0, 200));
+    ok("a banner names the sources", /did not answer|No source/.test(await text("#banners")));
+  },
   async choices() {
     const context = await open(1366, 768, { watches: null });
     await context.overridePermissions(url, []);
@@ -326,7 +412,7 @@ const JOBS = {
     }
   },
   async site() {
-    for (const [w, h, name] of [[1440, 900, "desktop"], [390, 844, "phone"], [320, 568, "small"]]) {
+    for (const [w, h, name] of [[1440, 900, "desktop"], [390, 844, "phone"], [320, 568, "small"], [820, 1180, "tablet"], [1024, 700, "small laptop"], [1920, 1080, "large"], [844, 390, "phone on its side"]].filter((_, n) => (job === "site" ? n < 3 : n > 2))) {
       const context = await open(w, h, { simple: false });
       await page.goto(`${url}/site/`, { waitUntil: "domcontentloaded" });
       ok(`${name}: the main heading is there before the globe`, await until(() => document.querySelector("h1")?.innerText.length > 10));
@@ -334,6 +420,55 @@ const JOBS = {
       await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); });
       await look(name);
       await context.close();
+    }
+  },
+  /** What the website does when it is used, and what is left of it without scripts, WebGL or movement. */
+  sitesizes() { return JOBS.site(); },
+  async siteuse() {
+    const at = async (q) => { await page.evaluate((q) => { const e = document.querySelector(q), r = e.getBoundingClientRect(); scrollTo({ top: scrollY + (e.matches(".chapter") ? r.bottom - innerHeight : r.top - 90), behavior: "instant" }); }, q); await wait(300); };
+    const visit = async (w, h) => { const c = await open(w, h, { simple: false }); await page.goto(`${url}/site/`, { waitUntil: "load" }); await until(() => document.querySelector("#kinds button")); return c; };
+    let context = await visit(1366, 800);
+    ok("the Earth is drawn", await until(() => document.querySelector("#sky.drawn")));
+    for (const [name, kind] of [["india", null], ["himalaya", "Avalanche"], ["quakes", "arthquake"]]) {
+      await at(`[data-at=${name}]`);
+      ok(`${name}: the chapter shows its own alerts`, await until((n, k) => { const on = [...document.querySelectorAll(".pins button.on")]; return document.querySelector("#sky").dataset.at === n && on.length > 2 && (!k || on.every((b) => b.ariaLabel.includes(k))); }, name, kind));
+    }
+    await at("[data-at=himalaya]");
+    ok("the agencies' areas are drawn", await until(() => document.querySelector("#outlines.on path")?.getAttribute("d").length > 20));
+    await until(() => document.querySelector(".pins button.on"));
+    await page.$eval(".pins button.on", (b) => b.click());
+    ok("a marker opens a dated card", await until(() => /28 December 2026/.test(document.querySelector("#earth-card").innerText) && !document.querySelector("#earth-card").hidden));
+    ok("one marker at most is in the Tab order", await page.evaluate(() => document.querySelectorAll('.pins button[tabindex="0"]').length === 1));
+    await at("#flow-part");
+    await page.$eval("[data-level=critical]", (b) => b.click());
+    ok("a level can be followed in the diagram", await until(() => /^\d+ of \d+$/.test(document.querySelector(".port b").innerText)));
+    await page.$eval("[data-region=ALL]", (b) => b.click());
+    ok("the diagram counts all 165 alerts", await until(() => document.querySelector(".flow-in>b").innerText === "165"));
+    await page.$eval("[data-kind=storm]", (b) => b.click());
+    ok("severe weather offers its five kinds", await until(() => document.querySelectorAll("#answer .seg button").length === 5 && document.querySelectorAll("#answer .do li").length > 3));
+    await page.focus("#wipe"); await page.keyboard.press("Home");
+    ok("the boundary comparison works from the keyboard", await until(() => document.querySelector("#wipe-left").getAttribute("width") === "0"));
+    await at("#steps li:nth-child(5)");
+    ok("the frame follows the steps", await until(() => document.querySelectorAll("#frame img.on").length === 1));
+    await context.close();
+
+    context = await visit(390, 844);
+    await page.click("#menu summary"); await page.click('#menu a[href="#limits"]');
+    ok("phone: the menu goes to a part and closes", await until(() => !document.querySelector("#menu").open && Math.abs(document.querySelector("#limits").getBoundingClientRect().top - 88) < 60));
+    await context.close();
+
+    for (const [name, before] of [["no scripts", (p) => p.setJavaScriptEnabled(false)], ["no WebGL", (p) => p.evaluateOnNewDocument(() => { const o = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : o.call(this, t, ...a); }; })],
+      ["no record", async (p) => { await p.setRequestInterception(true); p.on("request", (r) => (/snapshot/.test(r.url()) ? r.abort() : r.continue())); }], ["less movement", (p) => p.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }])]]) {
+      quiet = name === "no record";
+      context = await open(1366, 800, { simple: false });
+      await before(page);
+      await page.goto(`${url}/site/`, { waitUntil: "load" });
+      await wait(1500);
+      const r = await page.evaluate(() => { const seen = (q) => [...document.querySelectorAll(q)].some((e) => e.getBoundingClientRect().height > 10 && getComputedStyle(e).visibility !== "hidden"); return { still: seen("#still"), canvas: seen("#globe"), table: seen("#flow-table table"), flow: seen("#flow .port"), advice: seen("#answer li, #advice-list summary"), steps: seen(".steps img, #frame img.on"), area: seen("#area-map .solid") && seen("#area-map .guess"), get: seen("#get .how"), pins: document.querySelectorAll(".pins button.on").length }; });
+      ok(`${name}: everything can still be read`, (r.still || r.canvas) && (r.table || r.flow) && r.advice && r.steps && r.area && r.get, JSON.stringify(r));
+      if (name === "no WebGL") ok("no WebGL: the still Earth keeps its markers", r.still && !r.canvas && r.pins > 2, JSON.stringify(r));
+      await context.close();
+      quiet = false;
     }
   },
 };

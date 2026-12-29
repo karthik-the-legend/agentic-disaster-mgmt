@@ -86,7 +86,9 @@ export function ago(iso) {
   if (a < 1) return "just now";
   if (a < 60) return REL.format(Math.round(min), "minute");
   if (a < 60 * 36) return REL.format(Math.round(min / 60), "hour");
-  return REL.format(Math.round(min / 1440), "day");
+  // Calendar days, so that "2 days ago" never stands under the heading "Yesterday".
+  const day = (t) => new Date(t).setHours(12, 0, 0, 0);
+  return REL.format(Math.round((day(iso) - day(Date.now())) / 864e5), "day");
 }
 export const isLater = (i) => new Date(i.timestamp) - Date.now() > 60000;
 const HM = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });

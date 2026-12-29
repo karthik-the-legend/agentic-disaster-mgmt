@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ADMS: see the warning, understand the impact, prepare your response</title>
 <meta name="description" content="Explore published disaster alerts, understand where they may apply and review information from multiple sources. Free, open source, and runs on your own computer. Not an official warning service.">
-<meta name="theme-color" content="#070d18">
+<meta name="theme-color" content="#050a14">
 <meta property="og:title" content="See the warning. Understand the impact. Prepare your response.">
 <meta property="og:description" content="Published disaster alerts on one map, on your own computer. Not an official warning service.">
 <meta property="og:type" content="website">
@@ -15,117 +15,192 @@
 <link rel="stylesheet" href="../web/css/tokens.css">
 <link rel="stylesheet" href="flow.css">
 <link rel="stylesheet" href="site.css">
+<script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="night">
-<aside class="notice" aria-label="Important"><b>Not an official warning service.</b> Nothing on this page is live. For current warnings in India use <a href="https://sachet.ndma.gov.in/">SACHET</a>. In an emergency call <a href="tel:112">112</a>.</aside>
-<header class="top">
+<aside class="notice night" aria-label="Important"><b>Not an official warning service.</b> Nothing on this page is live. For current warnings in India use <a href="https://sachet.ndma.gov.in/">SACHET</a>. In an emergency call <a href="tel:112">112</a>.</aside>
+<header class="top night"><div>
   <a class="brand" href="#main"><img src="../web/icons/icon.svg" alt="" width="32" height="32">ADMS</a>
-  <nav aria-label="Page"><a href="#demo">One day</a><a href="#levels">Levels</a><a href="#areas">Areas</a><a href="#hazards">Hazards</a><a href="#teams">Teams</a><a href="#limits">Limits</a></nav>
-  <a class="btn" href="#get">Download</a>
-</header>
-</div>
+  <nav aria-label="Page" id="nav"><a href="#record">The record</a><a href="#levels">Levels</a><a href="#areas">Areas</a><a href="#hazards">Hazards</a><a href="#teams">Teams</a><a href="#limits">Limits</a></nav>
+  <details class="menu" id="menu"><summary>Menu</summary><nav aria-label="Page, small screens"><a href="#record">The record</a><a href="#levels">Levels</a><a href="#areas">Areas</a><a href="#hazards">Hazards</a><a href="#teams">Teams</a><a href="#translation">Translation</a><a href="#limits">Limits</a></nav></details>
+  <a class="btn primary" href="#get">Download</a>
+</div></header>
 <main id="main" tabindex="-1">
-<section class="hero night"><div class="hero-in">
-  <div class="ask">
-    <h1>See the warning. Understand the impact. Prepare your response.</h1>
-    <p class="lead">Explore published disaster alerts, understand where they may apply and review information from multiple sources.</p>
-    <div class="row"><a class="btn primary" href="#demo">Explore the demo</a><a class="btn" href="#get">Download ADMS</a><a class="btn" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt">Source code</a></div>
-    <p class="muted">Free and open source. It runs on your own computer, with no account.</p>
+
+<!-- One Earth behind the first five screens. It moves to each part of the record as you scroll. -->
+<div class="stage night" id="stage">
+  <div class="sky" id="sky">
+    <img class="still" id="still" src="img/globe-still.webp" width="1000" height="1000" alt="" fetchpriority="high">
+    <canvas id="globe" aria-hidden="true" hidden></canvas>
+    <div class="shade"></div>
+    <svg class="outlines" id="outlines" aria-hidden="true"></svg>
+    <div class="pins" id="pins" role="group" aria-label="Recorded alerts on the Earth" hidden></div>
+    <p class="stamp" id="earth-stamp">Recorded 28 December 2026, 4:25 pm IST. Not live.</p>
+    <div class="earth-tools" id="earth-tools" role="group" aria-label="The Earth" hidden></div>
+    <div class="earth-card" id="earth-card" aria-live="polite" hidden></div>
   </div>
-  <div class="earth" id="earth">
-    <p class="stamp" id="earth-stamp">Historical demonstration, not live</p>
-    <div class="ball" id="ball"><img src="img/earth-small.webp" alt="" width="800" height="400" id="earth-flat"><canvas id="globe" tabindex="0" role="application" aria-label="The Earth with recorded alerts. Arrow keys turn it, plus and minus zoom. The same alerts are in the diagram below." hidden></canvas><div class="pins" id="pins"></div></div>
-    <div class="earth-tools" id="earth-tools" hidden></div>
-    <div class="earth-card" id="earth-card" aria-live="polite"><p class="muted">Select a marker to read a recorded alert.</p></div>
+  <div class="chapters">
+    <section class="chapter hero" data-at="hero"><div>
+      <h1>See the warning. Understand the impact. Prepare your response.</h1>
+      <p class="lead">ADMS puts published disaster alerts from five sources on one map, shows where each may apply, and helps a response team prepare.</p>
+      <div class="row"><a class="btn primary" href="#get">Download ADMS</a><a class="btn" href="#record">Explore the record</a></div>
+      <p class="muted">Free and open source. It runs on your own computer, with no account.</p>
+    </div></section>
+    <section class="chapter" id="record" data-at="world"><div>
+      <h2><!--n-all-->165<!--/--> alerts, at one moment</h2>
+      <p>This is everything ADMS held on 28 December 2026 at 4:25 pm in India. The alerts are real and out of date, so do not act on them.</p>
+      <p><!--n-flood-->74<!--/--> of them are flood warnings from the <a href="https://www.weather.gov">US National Weather Service</a>. The rest came from <a href="https://sachet.ndma.gov.in/">NDMA SACHET</a>, <a href="https://earthquake.usgs.gov">USGS</a> and <a href="https://www.gdacs.org">GDACS</a>.</p>
+      <p class="muted small">Markers that would overlap are left out here. The diagram below counts every alert.</p>
+    </div></section>
+    <section class="chapter" data-at="india"><div>
+      <h2><!--n-india-->39<!--/--> of them in India</h2>
+      <p><!--n-sachet-->36<!--/--> came through SACHET, where state authorities publish, and the others are earthquakes from USGS and GDACS. ADMS puts them in one list and keeps each agency's own words.</p>
+    </div></section>
+    <section class="chapter" data-at="himalaya"><div>
+      <h2><!--n-avalanche-->19<!--/--> avalanche warnings along the Himalaya</h2>
+      <p>For each of these the agency drew the area on a map. ADMS shows that outline and does not replace it with its own. The drawings on this page are slightly simplified.</p>
+    </div></section>
+    <section class="chapter" data-at="quakes"><div>
+      <h2><!--n-quake-->51<!--/--> earthquakes, each only a point</h2>
+      <p>The source gave a position and a strength, and no area. So ADMS draws a marker and nothing more.</p>
+    </div></section>
   </div>
-</div></section>
+</div>
 
-  <section class="band" id="demo">
-    <div class="intro"><h2>One day of alerts</h2><p>What ADMS had read when this record was made. Ribbons run from severity to hazard, and a wider ribbon means more alerts. Switch a hazard off to set it aside.</p></div>
-    <div class="panel">
-      <div class="panel-head"><p class="stamp" id="taken">Historical record, not live</p>
-        <div class="seg" role="group" aria-label="Region"><button data-region="IN" aria-pressed="true">India</button><button data-region="ALL" aria-pressed="false">World</button></div></div>
-      <div class="flow" id="flow"><p class="muted">The diagram needs JavaScript.</p></div>
-      <details id="flow-table"><summary>Show as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Alerts by hazard and level"></div></details>
-    </div>
-    <p class="muted small">Sources: <a href="https://sachet.ndma.gov.in/">NDMA SACHET</a>, <a href="https://earthquake.usgs.gov">USGS</a>, <a href="https://www.gdacs.org">GDACS</a>, <a href="https://www.weather.gov">US National Weather Service</a> and <a href="https://eonet.gsfc.nasa.gov">NASA EONET</a>. While ADMS is open it reads them every five minutes.</p>
-  </section>
+<section class="band night" id="flow-part">
+  <div class="intro"><h2>What kind, and how serious</h2><p>Ribbons run from severity to hazard, and a wider ribbon means more alerts. Choose a level to follow it.</p></div>
+  <div class="panel">
+    <div class="panel-head"><p class="stamp">Recorded 28 December 2026. Not live.</p>
+      <div class="seg need-js" role="group" aria-label="Region" id="region"><button data-region="IN" aria-pressed="true">India</button><button data-region="ALL" aria-pressed="false">World</button></div></div>
+    <div class="flow need-js" id="flow"></div>
+    <details id="flow-table" open><summary>The numbers as a table</summary><div class="scroll" tabindex="0" role="region" aria-label="Alerts by hazard and level"><!--table--><table><caption>All 165 alerts in the record, worldwide</caption><thead><tr><th scope="col">Hazard</th><th scope="col">Severe</th><th scope="col">High</th><th scope="col">Moderate</th><th scope="col">Low</th><th scope="col">All</th></tr></thead><tbody><tr><th scope="row">Flood</th><td>0</td><td>74</td><td>0</td><td>2</td><td><b>76</b></td></tr><tr><th scope="row">Earthquake</th><td>0</td><td>1</td><td>8</td><td>42</td><td><b>51</b></td></tr><tr><th scope="row">Fire</th><td>0</td><td>3</td><td>0</td><td>0</td><td><b>3</b></td></tr><tr><th scope="row">Cyclone</th><td>0</td><td>0</td><td>1</td><td>0</td><td><b>1</b></td></tr><tr><th scope="row">Avalanche</th><td>5</td><td>5</td><td>9</td><td>0</td><td><b>19</b></td></tr><tr><th scope="row">Severe weather</th><td>2</td><td>5</td><td>7</td><td>0</td><td><b>14</b></td></tr><tr><th scope="row">Drought</th><td>0</td><td>0</td><td>0</td><td>1</td><td><b>1</b></td></tr><tr><th scope="row">All hazards</th><td>7</td><td>88</td><td>25</td><td>45</td><td><b>165</b></td></tr></tbody></table><!--/--></div></details>
+  </div>
+</section>
 
-  <section class="band split" id="levels">
-    <div class="intro"><h2>Four levels, and the source's own words</h2><p>Agencies grade warnings differently. ADMS sorts them into four levels so that they fit in one list. The levels belong to ADMS and are not official, so the source's own severity is always shown beside them.</p></div>
-    <ul class="levels" id="level-list"></ul>
-  </section>
+<div class="dawn" aria-hidden="true"></div>
 
-  <section class="band split flip" id="areas">
-    <div class="intro"><h2>An official outline and an estimate never look alike</h2><p>This is one real warning, for Reasi district, drawn in three ways. Switch between them.</p>
-      <div class="seg" role="group" aria-label="Kind of area" id="area-pick"></div><div id="area-text" aria-live="polite"></div></div>
-    <div class="panel area-map"><p class="stamp">Recorded 28 December 2026, not live</p><div id="area-map"></div></div>
-  </section>
+<section class="band split" id="levels">
+  <div class="intro"><h2>Four levels, beside the source's own words</h2><p>Every agency grades warnings in its own way. ADMS sorts them into four levels so that they fit in one list. Those levels belong to ADMS and are not official.</p><p>Open a level to see what the sources had actually written.</p></div>
+  <div class="levels" id="level-list">
+    <!--levels--><details class="critical" name="level" open><summary><i><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16h.01"/><path d="M12 8v4"/><path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/></svg></i><b>Severe</b><span>Red</span><em>7</em></summary>
+      <div><p>What the sources themselves wrote for these 7 alerts:</p><ul class="said"><li><b>“HIGH / red”</b><span>NDMA SACHET, 5</span></li><li><b>“WARNING / red”</b><span>NDMA SACHET, 2</span></li></ul><p class="muted small">For example: Very Dense Fog: 9 districts of Punjab.</p></div></details>
+    <details class="high" name="level"><summary><i><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></i><b>High</b><span>Orange</span><em>88</em></summary>
+      <div><p>What the sources themselves wrote for these 88 alerts:</p><ul class="said"><li><b>“Severe”</b><span>US National Weather Service, 74</span></li><li><b>“ALERT / orange”</b><span>NDMA SACHET, 8</span></li><li><b>“MEDIUM / orange”</b><span>NDMA SACHET, 5</span></li><li><b>“Orange alert”</b><span>GDACS, 1</span></li></ul><p class="muted small">For example: Flood Warning: Columbia, FL.</p></div></details>
+    <details class="medium" name="level"><summary><i><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg></i><b>Moderate</b><span>Yellow</span><em>25</em></summary>
+      <div><p>What the sources themselves wrote for these 25 alerts:</p><ul class="said"><li><b>No level given</b><span>USGS, 8</span></li><li><b>“WATCH / yellow”</b><span>NDMA SACHET, 7</span></li><li><b>“ALLROUND / black”</b><span>NDMA SACHET, 5</span></li><li><b>“LOW / yellow”</b><span>NDMA SACHET, 4</span></li><li><b>“Green alert”</b><span>GDACS, 1</span></li></ul><p class="muted small">For example: Dense Fog: 5 districts of Punjab.</p></div></details>
+    <details class="low" name="level"><summary><i><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></i><b>Low</b><span>Green</span><em>45</em></summary>
+      <div><p>What the sources themselves wrote for these 45 alerts:</p><ul class="said"><li><b>“Green alert”</b><span>GDACS, 36</span></li><li><b>No level given</b><span>USGS, 9</span></li></ul><p class="muted small">For example: Flood: Indonesia.</p></div></details><!--/-->
+  </div>
+</section>
 
-  <section class="band" id="hazards">
-    <div class="intro"><h2>General advice for 12 kinds of hazard</h2><p>Choose one to read what ADMS says about it. This is education, not an instruction for a specific warning.</p></div>
-    <div class="kinds" id="kinds" role="group" aria-label="Hazard"></div>
-    <div class="panel answer" id="answer" aria-live="polite"></div>
-  </section>
+<section class="band split flip" id="areas">
+  <div class="intro"><h2>An official outline and an estimate never look alike</h2>
+    <p>One real avalanche warning, for Reasi district. The agency drew the solid area. If it had given only a size, ADMS would have drawn the hatched circle.</p>
+    <dl class="gap"><div><dt><!--n-missed-->108<!--/--> km²</dt><dd>of the agency's area that the circle would miss</dd></div><div><dt><!--n-extra-->1,054<!--/--> km²</dt><dd>that the circle would mark, and the agency did not</dd></div></dl>
+    <p class="muted small">Measured on this one warning, whose official area is <!--n-official-->2,143<!--/--> km². Other estimates can be further off.</p></div>
+  <div class="panel area-map">
+    <div class="panel-head"><p class="stamp">Recorded 28 December 2026. Not live.</p></div>
+    <div id="area-map"><!--area--><svg viewBox="0 0 640 682" role="img" aria-label="Reasi district: the agency's outline and the circle that ADMS would estimate do not match"><defs><pattern id="hatch" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v11" stroke="var(--high)" stroke-width="2.5"/></pattern><clipPath id="left"><rect id="wipe-left" width="640" height="682"/></clipPath><clipPath id="right"><rect id="wipe-right" width="640" height="682"/></clipPath></defs>
+    <path class="grid" d="M147.3 682.3V0M300.8 682.3V0M454.3 682.3V0M607.8 682.3V0M0 525.5H640M0 342.1H640M0 158.7H640"/>
+    <g class="real" clip-path="url(#left)"><path class="solid" pathLength="1" d="M518.0 356.7L488.8 381.5L470.4 429.2L497.3 470.5L484.2 487.0L453.5 490.6L469.6 516.3L434.3 537.4L422.1 581.4L434.3 598.9L412.9 601.6L423.6 631.9L406.7 636.5L370.6 602.5L366.8 577.8L320.8 534.7L302.4 496.1L254.0 467.7L234.1 476.9L205.7 464.0L185.7 503.5L163.5 490.6L164.2 525.5L184.9 544.7L153.5 564.9L153.5 536.5L137.4 521.8L152.7 510.8L142.0 491.6L125.1 496.1L112.8 472.3L167.3 443.0L152.7 412.7L158.8 397.1L92.1 377.8L72.1 358.6L79.0 347.6L103.6 361.3L109.0 340.2L175.0 351.2L193.4 341.2L194.1 296.2L168.1 273.3L175.7 251.3L154.2 207.3L171.1 192.6L178.0 130.2L140.4 107.3L161.2 89.0L161.2 65.1L177.3 55.9L198.0 65.1L217.2 45.9L252.5 75.2L280.9 79.8L282.4 96.3L386.8 65.1L470.4 87.1L480.4 119.2L461.2 142.1L495.0 189.8L452.0 212.8L462.7 299.0L487.3 306.3L476.5 335.7L518.0 356.7Z"/></g>
+    <g class="est" clip-path="url(#right)"><path class="guess" d="M578.6 310.9L577.1 336.6L573.2 361.3L567.1 386.1L558.7 409.9L547.1 433.8L534.1 454.9L519.5 476.0L501.9 494.3L483.5 511.7L462.7 526.4L441.2 539.2L418.2 550.3L394.4 559.4L369.9 564.9L345.3 568.6L320.0 570.4L294.7 568.6L269.4 564.9L244.8 559.4L221.0 550.3L198.0 539.2L176.5 526.4L156.5 511.7L137.4 494.3L120.5 476.0L105.1 454.9L92.1 433.8L81.3 409.9L72.9 386.1L66.8 361.3L62.9 336.6L61.4 310.9L62.2 285.2L66.0 260.5L72.1 235.7L80.6 211.8L91.3 188.9L104.4 166.9L119.7 145.8L136.6 127.5L155.8 110.1L175.7 94.5L198.0 81.6L220.2 70.6L244.8 62.4L269.4 55.9L294.7 52.3L320.0 51.4L345.3 52.3L370.6 55.9L395.2 62.4L419.0 70.6L442.0 81.6L463.5 94.5L484.2 110.1L503.4 127.5L520.3 145.8L534.9 166.9L547.9 188.9L558.7 211.8L567.1 235.7L573.2 260.5L577.1 285.2L578.6 310.9Z"/></g>
+    <path class="edge" id="wipe-edge" d="M0 0V682"/><circle class="point" cx="319.8" cy="310.6" r="8"/><text x="334.8" y="316.6">Reasi</text>
+    <path class="scale" d="M20 662h164.9"/><text x="20" y="652">20 km</text></svg><!--/--></div>
+    <label class="wipe need-js" for="wipe"><span>Agency's outline</span><input type="range" id="wipe" min="0" max="100" value="50" aria-label="Compare the agency's outline with the ADMS estimate"><span>ADMS estimate</span></label>
+    <ul class="legend"><li><i class="k-solid"></i>Drawn by the agency</li><li><i class="k-guess"></i>Estimated by ADMS</li><li><i class="k-point"></i>Point given by the source</li></ul>
+  </div>
+</section>
 
-  <section class="band" id="teams">
-    <div class="intro"><h2>For response teams: AI drafts, a person decides</h2><p>AI writes the first version of the paperwork. A named person checks it, edits it, and approves or rejects it. An approved draft still goes nowhere, because ADMS has no way to send a public alert.</p></div>
-    <ol class="steps">
-      <li><b>Incident</b><span>An alert or a field report</span></li>
-      <li class="by-ai"><b>Summary</b><span>What is known and what is missing</span></li>
-      <li class="by-ai"><b>Resources</b><span>Suggestions, not deployments</span></li>
-      <li class="by-ai"><b>Drafts</b><span>SMS, social post, official report</span></li>
-      <li class="by-ai"><b>Translation</b><span>12 Indian languages, read back</span></li>
-      <li class="by-person"><b>Decision</b><span>A named person, on the record</span></li>
+<section class="band" id="hazards">
+  <div class="intro"><h2>Know what to do for 12 kinds of hazard</h2><p>The app's safety guide, which works without a connection. This is general education and not an instruction for a warning in force.</p></div>
+  <div class="need-js" id="advice"><div class="kinds" id="kinds" role="group" aria-label="Hazard"></div><div class="panel answer" id="answer" aria-live="polite"></div></div>
+  <div class="advice-list" id="advice-list">
+      <!--advice--><details><summary>Flood</summary><div class="two"><div><h4>Do</h4><ul><li>Move to higher ground at once if water is rising. Do not wait to be told.</li><li>Switch off electricity and gas at the mains if you can do it while dry.</li><li>Drink only boiled or treated water.</li></ul></div><div><h4>Do not</h4><ul><li>Do not walk or drive through moving water. Shallow water can sweep you or a car away.</li><li>Do not touch wires or switches when wet.</li></ul></div></div></details>
+      <details><summary>Earthquake</summary><div class="two"><div><h4>Do</h4><ul><li>If it shakes: drop, take cover under a sturdy table, and hold on.</li><li>If outdoors, move away from buildings, trees and wires.</li><li>Expect aftershocks. Check for gas leaks and damage once shaking stops.</li></ul></div><div><h4>Do not</h4><ul><li>Do not run outside while it is shaking.</li><li>Do not light a match if you smell gas or are trapped.</li></ul></div></div></details>
+      <details><summary>Fire</summary><div class="two"><div><h4>Do</h4><ul><li>Leave early if smoke or fire is coming your way.</li><li>Go across the wind and downhill where you can.</li><li>Cover your nose and mouth with a damp cloth.</li></ul></div><div><h4>Do not</h4><ul><li>Do not go back for belongings.</li><li>Do not drive through thick smoke.</li></ul></div></div></details>
+      <details><summary>Cyclone</summary><div class="two"><div><h4>Do</h4><ul><li>Stay indoors with doors and windows shut, or go to a shelter if told to.</li><li>Switch off electricity and gas at the mains.</li><li>Keep a torch, water, food and medicines with you.</li></ul></div><div><h4>Do not</h4><ul><li>Do not go out when the wind suddenly drops. It may be the eye, and the wind will return.</li><li>Do not go near the sea, fallen wires or damaged buildings.</li></ul></div></div></details>
+      <details><summary>Tsunami</summary><div class="two"><div><h4>Do</h4><ul><li>Leave the shore for high ground or far inland now, on foot if you can.</li><li>If you feel a strong quake at the coast, go without waiting for a warning.</li><li>Stay away until officials say it is over. Later waves can be larger.</li></ul></div><div><h4>Do not</h4><ul><li>Do not go to the beach to watch.</li><li>Do not return after the first wave.</li></ul></div></div></details>
+      <details><summary>Landslide</summary><div class="two"><div><h4>Do</h4><ul><li>Move out of the slide path and away from the valley below, quickly.</li><li>Listen for cracking trees or knocking boulders.</li><li>Tell the tehsil or district office about new cracks or muddy streams.</li></ul></div><div><h4>Do not</h4><ul><li>Do not cross loose debris.</li><li>Do not stop below steep slopes.</li></ul></div></div></details>
+      <details><summary>Avalanche</summary><div class="two"><div><h4>Do</h4><ul><li>Stay off and out from under steep snow slopes.</li><li>Check with the district control room before you travel.</li><li>Keep to open roads and tell someone your route.</li></ul></div><div><h4>Do not</h4><ul><li>Do not travel alone in the snow.</li><li>Do not cross a slope that has just slid.</li></ul></div></div></details>
+      <details><summary>Severe weather</summary><h3>Fog</h3><div class="two"><div><h4>Do</h4><ul><li>Put off travel if you can.</li><li>Drive slowly with fog lamps or low beam, and keep a long gap.</li><li>Check trains and flights before you leave.</li></ul></div><div><h4>Do not</h4><ul><li>Do not use high beam.</li><li>Do not stop on the road.</li></ul></div></div><h3>Thunderstorm, lightning and hail</h3><div class="two"><div><h4>Do</h4><ul><li>Go indoors or into a closed car when you hear thunder.</li><li>Unplug appliances and stay away from windows.</li><li>In the open, crouch low, away from anything tall.</li></ul></div><div><h4>Do not</h4><ul><li>Do not shelter under a tree.</li><li>Do not touch metal, wires or water.</li></ul></div></div><h3>Snow, cold and frost</h3><div class="two"><div><h4>Do</h4><ul><li>Stay indoors and keep travel short.</li><li>Wear several layers and keep dry.</li><li>Look after older people and children.</li></ul></div><div><h4>Do not</h4><ul><li>Do not drink alcohol to keep warm. It lowers body heat.</li><li>Do not ignore shivering or numb fingers.</li></ul></div></div><h3>Heavy rain</h3><div class="two"><div><h4>Do</h4><ul><li>Keep away from streams, drains and low-lying roads.</li><li>Move valuables and papers to a higher place.</li><li>Be ready to go to higher ground.</li></ul></div><div><h4>Do not</h4><ul><li>Do not walk or drive through moving water.</li><li>Do not touch fallen wires.</li></ul></div></div><h3>Wind and other weather</h3><div class="two"><div><h4>Do</h4><ul><li>Stay indoors, away from windows.</li><li>Tie down or bring in anything loose.</li><li>Keep a torch and charged phone ready.</li></ul></div><div><h4>Do not</h4><ul><li>Do not shelter under trees or hoardings.</li><li>Do not touch fallen wires.</li></ul></div></div></details>
+      <details><summary>Volcano</summary><div class="two"><div><h4>Do</h4><ul><li>Follow the exclusion zone and local orders.</li><li>Stay indoors with windows shut if ash is falling.</li><li>Cover your nose, mouth and eyes outside.</li></ul></div><div><h4>Do not</h4><ul><li>Do not go into valleys that drain the volcano.</li><li>Do not drive in heavy ash.</li></ul></div></div></details>
+      <details><summary>Heatwave</summary><div class="two"><div><h4>Do</h4><ul><li>Drink water often, even when not thirsty.</li><li>Stay out of the sun, above all from 12 to 3 pm.</li><li>See a doctor at once if you feel faint or ill.</li></ul></div><div><h4>Do not</h4><ul><li>Do not leave children or animals in a parked vehicle.</li><li>Avoid heavy work outdoors at midday.</li></ul></div></div></details>
+      <details><summary>Drought</summary><div class="two"><div><h4>Do</h4><ul><li>Store and reuse water.</li><li>Follow local water-supply notices.</li><li>Ask the agriculture office about crop advice and relief.</li></ul></div><div><h4>Do not</h4><ul><li>Do not drink untreated water.</li><li>Do not waste drinking water on washing vehicles.</li></ul></div></div></details>
+      <details><summary>Unidentified hazard</summary><div class="two"><div><h4>Do</h4><ul><li>Follow the instructions of local authorities.</li><li>Keep your phone charged.</li><li>Check on neighbours who may need help.</li></ul></div><div><h4>Do not</h4><ul><li>Do not pass on messages you cannot confirm.</li><li>Do not go to the scene to look.</li></ul></div></div></details><!--/-->
+  </div>
+</section>
+
+<section class="band" id="teams">
+  <div class="intro"><h2>AI drafts the paperwork. A person decides.</h2><p>For response teams. An approved draft still goes nowhere by itself, because ADMS has no way to send a public alert.</p></div>
+  <div class="work">
+    <ol class="steps" id="steps">
+      <li><div><h3>An incident comes in</h3><p>From an alert or a field report. The agency's instruction and its original message stay at the top.</p></div><figure><img src="img/step-1.webp" width="1200" height="800" loading="lazy" alt="The Response Centre with an avalanche incident open and the agency's own instruction first."></figure></li>
+      <li class="by-ai"><div><p class="who">Written by AI</p><h3>What is known, and what is missing</h3><p>A short summary, with the points a person must check listed beside it.</p></div><figure><img src="img/step-2.webp" width="1200" height="800" loading="lazy" alt="The AI summary of the incident and the list of points to check."></figure></li>
+      <li class="by-ai"><div><p class="who">Written by AI</p><h3>Suggested resources</h3><p>Suggestions to consider. Nothing is requested or deployed.</p></div><figure><img src="img/step-3.webp" width="1200" height="800" loading="lazy" alt="Suggested resources, marked as suggestions."></figure></li>
+      <li class="by-ai"><div><p class="who">Written by AI</p><h3>Drafts to edit</h3><p>An SMS, a social post and an official report. Each can be changed or rejected.</p></div><figure><img src="img/step-4.webp" width="1200" height="800" loading="lazy" alt="The message drafts, open for editing."></figure></li>
+      <li class="by-person"><div><p class="who">Decided by a person</p><h3>A named decision, on the record</h3><p>Someone approves or rejects the draft under their own name. The choice is kept in the activity log.</p></div><figure><img src="img/step-5.webp" width="1200" height="800" loading="lazy" alt="The decision form, which asks for a person's name."></figure></li>
     </ol>
-    <p class="muted key"><i class="by-ai"></i>Written by AI <i class="by-person"></i>Decided by a person</p>
-    <figure class="shot"><img src="img/response.webp" width="1440" height="900" loading="lazy" alt="The Response Centre with an avalanche incident open. Nine numbered steps lead to a decision by a person. The agency's own instruction and its original message come first."><figcaption>The Response Centre in ADMS, recorded 28 December 2026.</figcaption></figure>
-  </section>
+    <div class="frame need-js" id="frame"></div>
+  </div>
+  <p class="muted small">Pictures of the ADMS app with alerts recorded in December 2026. Its AI text was not checked by an expert.</p>
+</section>
 
-  <section class="band" id="translation">
-    <div class="intro"><h2>A translation is read back before anyone trusts it</h2><p>A second AI model turns each translation back into English so that a changed word stands out. That catches some mistakes. It does not prove the translation is right, so a fluent speaker must still check it.</p></div>
-    <div class="panel">
-      <p class="stamp">Recorded AI output, 26 December 2026. Not checked by a Hindi speaker. Do not use it.</p>
-      <div class="tr">
-        <div><h3>English draft</h3><p class="tag">AI-generated draft</p><p>AVALANCHE - Jammu &amp; Kashmir <mark>CRITICAL.</mark> Avoid areas above 2200m in Doda, Ganderbal, Kishtwar, Kupwara, <mark>Poonch,</mark> Rajouri, <mark>Ramban.</mark> Helpline 1078</p></div>
-        <div><h3>Hindi</h3><p class="tag">AI-generated translation</p><p lang="hi">हिमस्खलन - जम्मू &amp; कश्मीर गंभीर। डोडा, गैंडरबल, किष्टवार, कुपवाड़ा, पूंच, राजौरी, रामबन में 2200m से ऊपर के क्षेत्रों से बचें। हेल्पलाइन 1078</p></div>
-        <div><h3>Read back into English</h3><p class="tag">Back-translation check</p><p>Avalanche - Jammu &amp; Kashmir <mark>serious.</mark> Doda, Ganderbal, Kishtwar, Kupwara, <mark>Punch,</mark> Rajouri, <mark>Ramaban</mark> in above 2200m areas avoid. Helpline 1078</p></div>
-      </div>
-      <p class="need">Human language review required</p>
+<section class="band" id="translation">
+  <div class="intro"><h2>Read it back before anyone trusts it</h2><p>A second AI model turns each translation back into English, so that a changed word stands out. That catches some mistakes. It does not prove the translation is right.</p></div>
+  <div class="panel tr" id="tr">
+    <p class="stamp">Recorded AI output, 26 December 2026. Not checked by a Hindi speaker. Do not use it.</p>
+    <div class="tr-in">
+      <div><h3>English draft</h3><p>AVALANCHE - Jammu &amp; Kashmir <mark data-w="0">CRITICAL.</mark> Avoid areas above 2200m in Doda, Ganderbal, Kishtwar, Kupwara, <mark data-w="1">Poonch,</mark> Rajouri, <mark data-w="2">Ramban.</mark> Helpline 1078</p></div>
+      <div><h3>Hindi translation</h3><p lang="hi">हिमस्खलन - जम्मू &amp; कश्मीर <mark data-w="0">गंभीर।</mark> डोडा, गैंडरबल, किष्टवार, कुपवाड़ा, <mark data-w="1">पूंच,</mark> राजौरी, <mark data-w="2">रामबन</mark> में 2200m से ऊपर के क्षेत्रों से बचें। हेल्पलाइन 1078</p></div>
+      <div><h3>Read back into English</h3><p>Avalanche - Jammu &amp; Kashmir <mark data-w="0">serious.</mark> Doda, Ganderbal, Kishtwar, Kupwara, <mark data-w="1">Punch,</mark> Rajouri, <mark data-w="2">Ramaban</mark> in above 2200m areas avoid. Helpline 1078</p></div>
     </div>
-  </section>
-
-  <section class="band split" id="limits">
-    <div class="intro"><h2>What ADMS cannot do</h2><p>Read this before you rely on it.</p></div>
-    <ul class="limits">
-      <li><b>It can miss your town.</b> It uses the agency's own area when there is one. Otherwise it uses its own estimate, which can be too small.</li>
-      <li><b>It cannot rule out danger.</b> No matching warning only means ADMS did not find one.</li>
-      <li><b>It can be late.</b> Sources can fail or publish late, and nothing is checked while ADMS is closed or offline.</li>
-      <li><b>It does not issue or send warnings.</b> NDMA, IMD and the other sources do not run it or approve it.</li>
+    <ul class="changes" id="changes">
+      <li data-w="0"><b>“CRITICAL” came back as “serious”</b><span>A weaker word. A speaker must judge whether the Hindi is strong enough.</span></li>
+      <li data-w="1"><b>“Poonch” came back as “Punch”</b><span>The same district in another spelling, or a mistake? Someone has to check.</span></li>
+      <li data-w="2"><b>“Ramban” came back as “Ramaban”</b><span>A place name that changed on the way.</span></li>
     </ul>
-  </section>
+    <p class="need">Human language review required</p>
+  </div>
+</section>
 
-  <section class="band split" id="get">
-    <div class="intro"><h2>Run it on your own computer</h2><p>The map, the alerts and the safety guide need no keys. The AI steps need a free <a href="https://console.groq.com">Groq key</a>, and send the alert or report text to Groq.</p>
-      <div class="row"><a class="btn primary" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt/archive/refs/heads/main.zip">Download ADMS (ZIP)</a><a class="btn" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt">Source code</a></div></div>
+<section class="band" id="limits">
+  <div class="intro"><h2>What ADMS cannot do</h2><p>Read this before you rely on it.</p></div>
+  <ul class="limits">
+    <li><svg viewBox="0 0 120 64" aria-hidden="true"><path class="l-solid" d="M14 40 30 14l30-4 40 12 6 22-26 12-44 2z"/><circle class="l-guess" cx="52" cy="35" r="21"/><circle class="l-dot" cx="92" cy="38" r="4.5"/></svg><b>It can miss your town.</b><span>It uses the agency's own area when there is one. Otherwise it uses its own estimate, which can be too small.</span></li>
+    <li><svg viewBox="0 0 120 64" aria-hidden="true"><path class="l-line" d="M10 14h60M10 27h44M10 40h52"/><circle class="l-guess" cx="92" cy="32" r="16"/><path class="l-line" d="M92 24v9M92 39v1"/></svg><b>It cannot rule out danger.</b><span>No matching warning only means that ADMS did not find one.</span></li>
+    <li><svg viewBox="0 0 120 64" aria-hidden="true"><path class="l-line" d="M10 46h100"/><path class="l-solid" d="M18 46V18h12v28zM40 46V26h12v20z"/><path class="l-guess" d="M62 46V22h12v24zM84 46V14h12v32z"/></svg><b>It can be late.</b><span>Sources can fail or publish late, and nothing is checked while ADMS is closed or offline.</span></li>
+    <li><svg viewBox="0 0 120 64" aria-hidden="true"><path class="l-line" d="M10 32h34"/><path class="l-solid" d="M44 14h32v36H44z"/><path class="l-guess" d="M76 32h34"/><path class="l-line" d="m88 24 14 16M102 24 88 40"/></svg><b>It does not issue or send warnings.</b><span>NDMA, IMD and the other sources do not run it or approve it.</span></li>
+  </ul>
+</section>
+
+<div class="dawn dusk" aria-hidden="true"></div>
+
+<section class="band night" id="get">
+  <div class="split">
+    <div class="intro"><h2>Run it on your own computer</h2>
+      <p>This website is only a record of one day. The app is what reads the sources, every five minutes while it is open.</p>
+      <div class="row"><a class="btn primary" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt/archive/refs/heads/main.zip">Download ADMS (ZIP)</a><a class="btn" href="https://github.com/karthik-the-legend/agentic-disaster-mgmt">Source code</a></div>
+      <p class="muted small">The map, the alerts and the safety guide need no keys. The AI steps need a free <a href="https://console.groq.com">Groq key</a>, and send the alert or report text to Groq.</p></div>
     <div class="panel">
-      <div class="seg" role="group" aria-label="Your computer" id="os-pick"><button data-os="win" aria-pressed="true">Windows</button><button data-os="mac" aria-pressed="false">macOS</button><button data-os="linux" aria-pressed="false">Linux</button></div>
-      <div data-steps="win"><ol class="how"><li>Install <a href="https://www.python.org/downloads/">Python 3.11</a>.</li><li>Unzip the download.</li><li>Double-click <b>Start ADMS.bat</b>. The first run takes several minutes. ADMS then opens in your browser.</li></ol></div>
-      <div data-steps="mac linux" hidden><ol class="how"><li>Install Python 3.11 and unzip the download.</li><li>Open a terminal in that folder and run these commands.</li></ol>
+      <div class="seg need-js" role="group" aria-label="Your computer" id="os-pick"><button data-os="win" aria-pressed="true">Windows</button><button data-os="mac" aria-pressed="false">macOS</button><button data-os="linux" aria-pressed="false">Linux</button></div>
+      <div data-steps="win"><h3 class="no-js">Windows</h3><ol class="how"><li>Install <a href="https://www.python.org/downloads/">Python 3.11</a>.</li><li>Unzip the download.</li><li>Double-click <b>Start ADMS.bat</b>. The first run takes several minutes. ADMS then opens in your browser.</li></ol></div>
+      <div data-steps="mac linux"><h3 class="no-js">macOS and Linux</h3><ol class="how"><li>Install Python 3.11 and unzip the download.</li><li>Open a terminal in that folder and run these commands.</li></ol>
         <pre tabindex="0" role="region" aria-label="Commands for macOS and Linux"><code id="commands">python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-python run_app.py</code></pre><button class="btn" id="copy">Copy the commands</button></div>
+python run_app.py</code></pre><button class="btn need-js" id="copy">Copy the commands</button></div>
     </div>
-  </section>
+  </div>
+  <figure class="shot"><img src="img/app-map.webp" width="1440" height="900" loading="lazy" alt="The ADMS app: the Disaster Map with India outlined and warning areas in the north."><figcaption>The ADMS app, showing alerts recorded in December 2026.</figcaption></figure>
+</section>
 </main>
 
 <footer class="night"><div>
-  <p>ADMS is not an official warning service. Its warning areas are mostly estimates, so it can miss places that are covered, and warnings can be late or missing. Follow official <a href="https://sachet.ndma.gov.in/">SACHET</a> alerts and your district administration. In an emergency in India, call <a href="tel:112">112</a>.</p>
-  <p class="muted">ADMS is under the MIT licence. Picture of the Earth: we acknowledge the use of imagery from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). NASA does not endorse ADMS. Icons from Lucide. Set in Manrope and Inter. <a href="https://github.com/karthik-the-legend/agentic-disaster-mgmt/blob/main/THIRD_PARTY_NOTICES.md">All notices</a></p>
+  <p class="last">ADMS is not an official warning service. Its warning areas are mostly estimates, so it can miss places that are covered, and warnings can be late or missing. Follow official <a href="https://sachet.ndma.gov.in/">SACHET</a> alerts and your district administration. In an emergency in India, call <a href="tel:112">112</a>.</p>
+  <nav aria-label="Project"><a href="https://github.com/karthik-the-legend/agentic-disaster-mgmt">Source code</a><a href="https://github.com/karthik-the-legend/agentic-disaster-mgmt/blob/main/KNOWN_ISSUES.md">Known issues</a><a href="https://github.com/karthik-the-legend/agentic-disaster-mgmt/blob/main/THIRD_PARTY_NOTICES.md">All notices</a><a href="#main">Back to the top</a></nav>
+  <p class="muted">ADMS is under the MIT licence. Picture of the Earth: we acknowledge the use of imagery from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). NASA does not endorse ADMS. The light on the Earth is for depth and does not show day or night. Icons from Lucide. Set in Manrope and Inter.</p>
 </div></footer>
-<script type="module" src="site.js"></script>
+<script type="module" src="site.js" onerror="document.documentElement.classList.remove('js')"></script>
 </body>
 </html>

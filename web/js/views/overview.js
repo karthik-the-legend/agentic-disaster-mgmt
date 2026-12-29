@@ -1,10 +1,10 @@
 import { h, icon, placard, patch, num, ago, HAZARDS } from "../ui.js";
-import { api, state, saved, isStale, dataTime } from "../store.js";
+import { api, state, saved, isStale, dataTime, hasRead } from "../store.js";
 import { nav, href } from "../nav.js";
 import { alertLine, byWorst, phase, phaseText, level, sourceSeverity, issued, when, agency, place, geometryTag, originalLink, disclaimer, empty, skeleton, pageHead, card, seg, inRegion, NO_MATCH } from "../alerts.js";
 import { places, selectedPlace, assess, coverageText, placeForm } from "../places.js";
 import { bars, levelLegend, week } from "../charts.js";
-import { slotsFor, inSlot } from "../history.js";
+import { slotsFor, countIn } from "../history.js";
 import * as map from "../map.js";
 
 let el = {}, region = "IN", past = null, pastFailed = false, day = 6;
@@ -37,27 +37,28 @@ async function loadPast() {
 
 function draw() {
   const items = live(), now = items.filter((i) => phase(i) === "active"), soon = items.filter((i) => phase(i) === "upcoming");
-  const known = state.updatedAt !== null, where = region === "IN" ? "for India" : "anywhere";
+  const known = hasRead(region), where = region === "IN" ? "for India" : "anywhere";
+  const waiting = () => (state.system?.sources.some((s) => s.ok === false) ? empty("Not known", "The source has not answered, so ADMS cannot say whether there are alerts.") : skeleton());
   drawFocus();
   drawMetrics();
   drawTrend();
-  patch(el.worst, now.length ? h("ul", { class: "lines" }, [...now].sort(byWorst).slice(0, 6).map(alertLine)) : known ? empty("No active alerts in the available data", `The sources listed nothing in force ${where} at the last check. That does not mean there is no danger.`) : skeleton());
-  patch(el.next, soon.length ? h("ul", { class: "lines" }, soon.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)).slice(0, 6).map(alertLine)) : known ? empty("Nothing scheduled", `No source has announced a warning ${where} that starts later.`) : skeleton());
+  patch(el.worst, now.length ? h("ul", { class: "lines" }, [...now].sort(byWorst).slice(0, 6).map((i) => alertLine(i))) : known ? empty("No active alerts in the available data", `The sources listed nothing in force ${where} at the last check. That does not mean there is no danger.`) : waiting());
+  patch(el.next, soon.length ? h("ul", { class: "lines" }, soon.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)).slice(0, 6).map((i) => alertLine(i))) : known ? empty("Nothing scheduled", `No source has announced a warning ${where} that starts later.`) : waiting());
   const by = new Map();
   for (const i of now) by.set(i.disaster_type, [...(by.get(i.disaster_type) ?? []), i]);
-  patch(el.mix, now.length ? [bars([...by].sort((a, b) => b[1].length - a[1].length).map(([k, list]) => ({ key: k, label: HAZARDS[k] ?? k, items: list })), { name: "Hazard", limit: 6, onclick: (r) => nav.go("alerts", { hazard: r.key, country: region === "IN" ? "IN" : "" }) }), levelLegend()] : known ? empty("Nothing to count") : skeleton());
+  patch(el.mix, now.length ? [bars([...by].sort((a, b) => b[1].length - a[1].length).map(([k, list]) => ({ key: k, label: HAZARDS[k] ?? k, items: list })), { name: "Hazard", limit: 6, onclick: (r) => nav.go("alerts", { hazard: r.key, country: region === "IN" ? "IN" : "" }) }), levelLegend()] : known ? empty("Nothing to count") : waiting());
   map.showIncidents(items);
 }
 
 function drawMetrics() {
-  const items = live(), known = state.updatedAt !== null, now = items.filter((i) => phase(i) === "active").length, soon = items.length - now;
+  const items = live(), known = hasRead(region), now = items.filter((i) => phase(i) === "active").length, soon = items.length - now, typed = items.filter((i) => i.source === "manual").length;
   // Only when the record is a full day old, or everything in it would look new.
   const fresh = past?.starts && new Date(past.starts) < Date.now() - 864e5 ? past.incidents.filter((i) => inRegion(i, region) && Date.now() - new Date(i.first_seen) < 864e5).length : null;
   const s = state.system, off = state.offline || !s, up = s?.sources.filter((x) => x.ok).length;
   const mine = places(), checks = mine.map(assess), sure = checks.length && checks.every((a) => a.kind !== "loading"), hit = checks.filter((a) => a.inside.length).length, partly = checks.some((a) => a.kind === "unknown" || a.gap);
   const tile = (label, value, sub, to) => h("li", {}, h("a", { href: to }, h("span", {}, label), h("b", {}, value), h("small", {}, sub)));
   patch(el.metrics,
-    tile("Active alerts", known ? num(now) : "–", !known ? "Waiting for the first check" : fresh ? `${num(fresh)} first read in 24 hours` : region === "IN" ? "In force in India" : "In force worldwide", href("alerts")),
+    tile("Active alerts", known ? num(now) : "–", !known ? "Not known. The source has not answered" : typed ? `Includes ${num(typed)} unconfirmed report${typed > 1 ? "s" : ""}` : fresh ? `${num(fresh)} first read in 24 hours` : region === "IN" ? "In force in India" : "In force worldwide", href("alerts")),
     tile("Scheduled alerts", known ? num(soon) : "–", "Announced, not started", href("alerts", { phase: "upcoming" })),
     tile("Saved places with matches", sure ? `${hit}/${mine.length}` : "–", !mine.length ? "No place saved" : !sure ? "Checking" : partly ? "Not fully checked" : "By area, not by risk", href("places")),
     tile("Sources answering", off ? "–" : `${up}/${s.sources.length}`, state.offline ? "Not connected" : dataTime() ? `Last data ${ago(dataTime())}` : "Not read yet", href("sources")));
@@ -68,7 +69,7 @@ function drawTrend() {
   const list = past.incidents.filter((i) => inRegion(i, region)), name = new Intl.DateTimeFormat("en-IN", { weekday: "short" });
   const days = slotsFor(7).map((s) => {
     const held = list.filter((i) => +new Date(i.first_seen) < s.to && +new Date(i.last_seen) >= s.from);
-    return { label: name.format(new Date(s.from)), full: `${name.format(new Date(s.from))} ${s.full}`, values: inSlot(past.checks, s).some((c) => c.ok) ? [held.length, serious(held).length] : null };
+    return { label: name.format(new Date(s.from)), full: `${name.format(new Date(s.from))} ${s.full}`, values: countIn(past.checks, s, held.length, { region }) === null ? null : [held.length, serious(held).length] };
   });
   const again = document.activeElement?.closest(".days") && el.trend.contains(document.activeElement);
   patch(el.trend, h("p", { class: "small muted" }, "Alerts held by ADMS each day. A count of alerts, not a measure of risk.", days.some((d) => !d.values) && " Hatched days have no data."),
@@ -89,7 +90,7 @@ function drawFocus() {
       a.kind === "loading" ? skeleton() : [h("h2", { class: "sec" }, a.kind === "unknown" ? "Not fully checked" : NO_MATCH),
         a.kind === "unknown" ? h("p", {}, coverageText(a)) : h("p", {}, "ADMS can miss places that are covered. Follow official SACHET alerts and your district administration."),
         a.unsupported && h("p", { class: "note" }, `ADMS has no national warning source for ${p.country}. It only sees large events there.`), gap,
-        a.nearest && h("p", {}, "Nearest alert: ", h("button", { class: "link", onclick: () => nav.openAlert(a.nearest.id) }, a.nearest.item.title), `, about ${num(a.nearest.distance_km)} km away.`)]));
+        a.nearby?.length > 0 && h("div", {}, h("h3", { class: "small muted" }, "Nearest alerts"), h("ul", { class: "lines" }, a.nearby.map((r) => alertLine(r.item, [`about ${num(r.distance_km)} km away`, h("br"), phaseText(r.item)]))))]));
   }
   const t = issued(i), later = phase(i) === "upcoming", fact = (k, v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
   patch(el.focus, head,

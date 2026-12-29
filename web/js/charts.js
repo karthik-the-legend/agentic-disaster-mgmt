@@ -115,8 +115,10 @@ export function line(points, { unit, name }) {
   const every = Math.ceil(points.length / 7);
   points.forEach((p, n) => { if (n % every === 0) parts.push(draw("text", { x: x(n), y: H - 6, "text-anchor": n ? "middle" : "start" }, p.label)); });
   points.forEach((p, n) => parts.push(tip(draw("rect", { x: x(n) - w / 2, y: 0, width: w, height: H - B, class: "hit" }), `${p.full ?? p.label}: ${p.value === null ? "no data" : `${num(p.value)} ${unit}`}`)));
-  return [h("div", { class: "scroll-x", tabindex: "0", role: "region", "aria-label": name }, draw("svg", { viewBox: `0 0 ${W} ${H}`, class: "line-chart", role: "img", "aria-label": `${name}. The numbers are in the table below.` },
-    draw("defs", {}, draw("pattern", { id: "hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, draw("rect", { width: 1.5, height: 6, fill: "var(--edge)" }))), ...parts)),
+  const box = h("div", { class: "scroll-x", tabindex: "0", role: "region", "aria-label": name }, draw("svg", { viewBox: `0 0 ${W} ${H}`, class: "line-chart", role: "img", "aria-label": `${name}. The numbers are in the table below.` },
+    draw("defs", {}, draw("pattern", { id: "hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, draw("rect", { width: 1.5, height: 6, fill: "var(--edge)" }))), ...parts));
+  requestAnimationFrame(() => { box.scrollLeft = box.scrollWidth; }); // the newest hours are at the right
+  return [box,
   asTable(["Time", name], points.map((p) => [p.full ?? p.label, p.value === null ? "No data" : num(p.value)]))];
 }
 

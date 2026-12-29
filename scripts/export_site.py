@@ -39,7 +39,7 @@ def main() -> None:
     write("css/tokens.css", tokens)
     for name in ("site.css", "flow.css"):
         write(f"css/{name}", (SITE / name).read_text(encoding="utf-8"))
-    for name in ("site.js", "flow.js", "globe.js"):
+    for name in ("site.js", "flow.js", "globe.js", "area.js"):
         write(f"js/{name}", (SITE / name).read_text(encoding="utf-8").replace("../web/js/", "./"))
     for name in ("ui.js", "icons.js", "guidance.js", "scenes.js"):
         write(f"js/{name}", (WEB / "js" / name).read_text(encoding="utf-8"))
